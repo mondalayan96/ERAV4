@@ -2,6 +2,7 @@ import {
   AnnotationMessage,
   BoardCodeItem,
   BoardImageItem,
+  BoardTheme,
   DrawTool,
   EraserMode,
   InkConfig,
@@ -33,6 +34,7 @@ export interface CanvasViewOptions {
   engine: StrokeEngine;
   onEmit: (msg: AnnotationMessage) => void;
   onHistoryChange: () => void;
+  onSelectionChange?: (itemId: string | null) => void;
 }
 
 function makeId(prefix: string): string {
@@ -76,6 +78,7 @@ export class IpadCanvasView {
   private imageCache = new ImageCache();
   private onEmit: (msg: AnnotationMessage) => void;
   private onHistoryChange: () => void;
+  private onSelectionChange?: (itemId: string | null) => void;
   private resizeObserver: ResizeObserver;
 
   private cssWidth = 800;
@@ -101,6 +104,12 @@ export class IpadCanvasView {
   private lastShapeSyncTs = 0;
   private pendingOutgoingPoints: StrokePoint[] = [];
 
+  private selectedItemId: string | null = null;
+  private itemDragMode: 'move' | 'resize' | null = null;
+  private itemDragStartNorm = { x: 0, y: 0 };
+  private itemDragStartBounds = { x: 0, y: 0, width: 0, height: 0 };
+  private lastItemSyncTs = 0;
+
   private activeEraseId: string | null = null;
   private pendingErasePoints: Array<{ x: number; y: number }> = [];
   private eraserPreviewPx: { x: number; y: number; visible: boolean } = {
@@ -117,6 +126,7 @@ export class IpadCanvasView {
     this.engine = options.engine;
     this.onEmit = options.onEmit;
     this.onHistoryChange = options.onHistoryChange;
+    this.onSelectionChange = options.onSelectionChange;
 
     this.mirrorVideo = document.createElement('video');
     this.mirrorVideo.className = 'mirror-video';
@@ -147,14 +157,58 @@ export class IpadCanvasView {
     return { ...this.toolState };
   }
 
+  getSelectedItemId(): string | null {
+    return this.selectedItemId;
+  }
+
+  clearSelectedItem(): void {
+    if (this.selectedItemId !== null) {
+      this.selectedItemId = null;
+      this.onSelectionChange?.(null);
+      this.markDirty();
+    }
+  }
+
+  deleteSelectedItem(): boolean {
+    if (!this.selectedItemId) return false;
+    const id = this.selectedItemId;
+    this.selectedItemId = null;
+    this.onSelectionChange?.(null);
+    if (this.engine.removeItem(id)) {
+      this.onEmit({ type: 'item_remove', itemId: id });
+      this.onHistoryChange();
+      this.markDirty();
+      return true;
+    }
+    return false;
+  }
+
   updateToolState(partial: Partial<CanvasToolState>): void {
     this.toolState = { ...this.toolState, ...partial };
+    if (partial.tool && partial.tool !== 'select' && this.selectedItemId) {
+      this.selectedItemId = null;
+      this.onSelectionChange?.(null);
+    }
     this.markDirty();
   }
 
   setInkConfig(config: InkConfig): void {
     this.engine.setInkConfig(config);
     this.onEmit({ type: 'ink_config', config });
+    this.markDirty();
+  }
+
+  setBoardTheme(theme: BoardTheme): void {
+    const prev = this.engine.getBoardTheme();
+    this.engine.setBoardTheme(theme);
+    this.onEmit({ type: 'board_theme', theme });
+
+    // Prevent invisible ink when switching between light and dark chalkboard
+    if (theme === 'dark' && prev !== 'dark' && this.toolState.color.toLowerCase() === '#0f172a') {
+      this.toolState.color = '#ffffff';
+    } else if (theme !== 'dark' && prev === 'dark' && this.toolState.color.toLowerCase() === '#ffffff') {
+      this.toolState.color = '#0f172a';
+    }
     this.markDirty();
   }
 
@@ -212,6 +266,9 @@ export class IpadCanvasView {
 
     this.engine.addItem(item);
     this.onEmit({ type: 'item_add', item });
+    this.selectedItemId = item.id;
+    this.toolState.tool = 'select';
+    this.onSelectionChange?.(item.id);
     this.onHistoryChange();
     this.markDirty();
   }
@@ -246,6 +303,9 @@ export class IpadCanvasView {
 
     this.engine.addItem(item);
     this.onEmit({ type: 'item_add', item });
+    this.selectedItemId = item.id;
+    this.toolState.tool = 'select';
+    this.onSelectionChange?.(item.id);
     this.onHistoryChange();
     this.markDirty();
   }
@@ -317,7 +377,10 @@ export class IpadCanvasView {
 
   private shouldIgnorePointer(e: PointerEvent): boolean {
     if (this.engine.isLocked()) return true;
-    if (this.toolState.pencilOnly && e.pointerType === 'touch') return true;
+    // Allow touch interaction when moving/resizing items even if Apple Pencil Only is enabled
+    if (this.toolState.tool !== 'select' && this.toolState.pencilOnly && e.pointerType === 'touch') {
+      return true;
+    }
     if (e.button !== 0 && e.pointerType === 'mouse') return true;
     return false;
   }
@@ -360,6 +423,49 @@ export class IpadCanvasView {
     const px = this.eventToLocalPx(e);
     const norm = surfacePxToFrameNormalized(px.x, px.y, this.frame);
 
+    // Select / Move / Resize mode for pasted screenshots & formatted code cards
+    if (this.toolState.tool === 'select') {
+      if (this.selectedItemId) {
+        const current = this.engine
+          .getActiveItems()
+          .find((it) => it.id === this.selectedItemId);
+        if (current) {
+          const hx = this.frame.x + (current.x + current.width) * this.frame.width;
+          const hy = this.frame.y + (current.y + current.height) * this.frame.height;
+          if (Math.abs(px.x - hx) <= 28 && Math.abs(px.y - hy) <= 28) {
+            this.itemDragMode = 'resize';
+            this.itemDragStartNorm = { x: norm.x, y: norm.y };
+            this.itemDragStartBounds = {
+              x: current.x,
+              y: current.y,
+              width: current.width,
+              height: current.height,
+            };
+            this.markDirty();
+            return;
+          }
+        }
+      }
+
+      const hit = this.engine.hitTestItem(norm.x, norm.y);
+      this.selectedItemId = hit ? hit.id : null;
+      this.onSelectionChange?.(this.selectedItemId);
+      if (hit) {
+        this.itemDragMode = 'move';
+        this.itemDragStartNorm = { x: norm.x, y: norm.y };
+        this.itemDragStartBounds = {
+          x: hit.x,
+          y: hit.y,
+          width: hit.width,
+          height: hit.height,
+        };
+      } else {
+        this.itemDragMode = null;
+      }
+      this.markDirty();
+      return;
+    }
+
     if (this.toolState.tool === 'eraser') {
       this.activeEraseId = makeId('er');
       this.pendingErasePoints = [{ x: norm.x, y: norm.y }];
@@ -394,6 +500,7 @@ export class IpadCanvasView {
         : inkConfig.mode === 'auto-fade'
           ? inkConfig.fadeDurationMs
           : null,
+      isGeometric: isShape || undefined,
     };
 
     const strokeId = makeId('st');
@@ -406,11 +513,7 @@ export class IpadCanvasView {
       ? { x: norm.x, y: norm.y, t: 0 }
       : this.makeStrokePoint(e, 0);
 
-    if (isShape) {
-      this.shapeStartNorm = { x: norm.x, y: norm.y };
-    } else {
-      this.shapeStartNorm = null;
-    }
+    this.shapeStartNorm = isShape ? { x: norm.x, y: norm.y } : null;
 
     this.engine.startStroke(strokeId, style, firstPt, now, pageId);
     this.onEmit({
@@ -442,6 +545,44 @@ export class IpadCanvasView {
     if (this.shouldIgnorePointer(e)) return;
 
     e.preventDefault();
+
+    if (this.toolState.tool === 'select' && this.itemDragMode && this.selectedItemId) {
+      const px = this.eventToLocalPx(e);
+      const norm = surfacePxToFrameNormalized(px.x, px.y, this.frame);
+      const dx = norm.x - this.itemDragStartNorm.x;
+      const dy = norm.y - this.itemDragStartNorm.y;
+
+      let x = this.itemDragStartBounds.x;
+      let y = this.itemDragStartBounds.y;
+      let width = this.itemDragStartBounds.width;
+      let height = this.itemDragStartBounds.height;
+
+      if (this.itemDragMode === 'move') {
+        x = Math.max(0, Math.min(1 - width, x + dx));
+        y = Math.max(0, Math.min(1 - height, y + dy));
+      } else {
+        width = Math.max(0.14, Math.min(1 - x, width + dx));
+        height = Math.max(0.12, Math.min(1 - y, height + dy));
+      }
+
+      this.engine.updateItemBounds(this.selectedItemId, x, y, width, height);
+      this.markDirty();
+
+      const now = Date.now();
+      if (now - this.lastItemSyncTs > 35) {
+        this.lastItemSyncTs = now;
+        this.onEmit({
+          type: 'item_update',
+          itemId: this.selectedItemId,
+          x,
+          y,
+          width,
+          height,
+        });
+      }
+      return;
+    }
+
     const events =
       typeof e.getCoalescedEvents === 'function' && e.getCoalescedEvents().length > 0
         ? e.getCoalescedEvents()
@@ -534,6 +675,22 @@ export class IpadCanvasView {
 
   private finishActiveGesture(): void {
     this.flushNetworkBatches();
+
+    if (this.itemDragMode && this.selectedItemId) {
+      const item = this.engine.getActiveItems().find((it) => it.id === this.selectedItemId);
+      if (item) {
+        this.onEmit({
+          type: 'item_update',
+          itemId: item.id,
+          x: item.x,
+          y: item.y,
+          width: item.width,
+          height: item.height,
+        });
+      }
+      this.itemDragMode = null;
+      this.onHistoryChange();
+    }
 
     if (this.activeEraseId) {
       const eraseId = this.activeEraseId;
@@ -631,22 +788,22 @@ export class IpadCanvasView {
 
     const f = this.frame;
     const mirrorActive = this.isMirrorShowing();
+    const boardTheme = this.engine.getBoardTheme();
 
     if (!mirrorActive) {
-      ctx.fillStyle = '#e2e8f0';
+      ctx.fillStyle = boardTheme === 'dark' ? '#020617' : '#e2e8f0';
       ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
 
       ctx.save();
-      ctx.shadowColor = 'rgba(15, 23, 42, 0.12)';
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
       ctx.shadowBlur = 24;
       ctx.shadowOffsetY = 6;
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = boardTheme === 'dark' ? '#0f172a' : '#ffffff';
       ctx.beginPath();
       ctx.roundRect(f.x, f.y, f.width, f.height, 12);
       ctx.fill();
       ctx.restore();
     } else {
-      // Dim only outside the Active Viewport Frame so the live mirror video remains crystal clear
       ctx.save();
       ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
       ctx.fillRect(0, 0, this.cssWidth, f.y);
@@ -661,12 +818,13 @@ export class IpadCanvasView {
     ctx.roundRect(f.x, f.y, f.width, f.height, 12);
     ctx.clip();
 
-    if (this.toolState.showGrid && !mirrorActive) {
+    if (!mirrorActive && boardTheme === 'grid' && this.toolState.showGrid) {
       this.drawSubtleDotGrid(ctx, f);
     }
 
     renderStrokeEngine(ctx, this.engine, f, now, {
       resolveImage: (item) => this.imageCache.resolve(item, () => this.markDirty()),
+      selectedItemId: this.selectedItemId,
     });
     ctx.restore();
 

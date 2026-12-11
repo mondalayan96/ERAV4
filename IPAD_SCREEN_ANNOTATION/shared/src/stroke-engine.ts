@@ -2,6 +2,7 @@ import { CodeTokenKind, tokenizeCodeLine } from './code-formatter.js';
 import {
   AnnotationMessage,
   BoardCodeItem,
+  BoardTheme,
   BoardImageItem,
   BoardItem,
   BoardPage,
@@ -51,6 +52,7 @@ export interface Canvas2DContextLike {
 export interface RenderOptions {
   resolveImage?: (item: BoardImageItem) => object | null;
   selectedItemId?: string | null;
+  pageId?: string;
 }
 
 interface HistorySnapshot {
@@ -264,6 +266,7 @@ export class StrokeEngine {
   private pendingErase: { eraseId: string; snapshot: HistorySnapshot; changed: boolean } | null =
     null;
   private inkConfig: InkConfig = { ...DEFAULT_INK_CONFIG };
+  private boardTheme: BoardTheme = 'grid';
   private locked = false;
   private aspectRatio = 16 / 9;
   private laserCursor: LaserCursorState = {
@@ -280,6 +283,14 @@ export class StrokeEngine {
 
   setInkConfig(config: InkConfig): void {
     this.inkConfig = { ...config };
+  }
+
+  getBoardTheme(): BoardTheme {
+    return this.boardTheme;
+  }
+
+  setBoardTheme(theme: BoardTheme): void {
+    this.boardTheme = theme;
   }
 
   isLocked(): boolean {
@@ -312,8 +323,8 @@ export class StrokeEngine {
     return this.activePageId;
   }
 
-  getActiveItems(): BoardItem[] {
-    return this.items.filter((it) => it.pageId === this.activePageId);
+  getActiveItems(pageId = this.activePageId): BoardItem[] {
+    return this.items.filter((it) => it.pageId === pageId);
   }
 
   getAllItemsSnapshot(): BoardItem[] {
@@ -328,12 +339,12 @@ export class StrokeEngine {
     return this.redoStack.length > 0;
   }
 
-  getAllStrokes(): SerializedStroke[] {
+  getAllStrokes(pageId = this.activePageId): SerializedStroke[] {
     const active = Array.from(this.activeStrokes.values()).filter(
-      (s) => s.pageId === this.activePageId
+      (s) => s.pageId === pageId
     );
     return [
-      ...this.strokes.filter((s) => s.pageId === this.activePageId),
+      ...this.strokes.filter((s) => s.pageId === pageId),
       ...active,
     ];
   }
@@ -364,6 +375,12 @@ export class StrokeEngine {
     createdAt: number,
     pageId = this.activePageId
   ): void {
+    if (!this.pages.some((p) => p.id === pageId)) {
+      this.pages.push({ id: pageId, title: `Page ${this.pages.length + 1}` });
+    }
+    if (this.activePageId !== pageId) {
+      this.activePageId = pageId;
+    }
     const resolvedStyle: StrokeStyle = {
       ...style,
       fadeDurationMs:
@@ -409,6 +426,9 @@ export class StrokeEngine {
   }
 
   addItem(item: BoardItem): void {
+    if (!this.pages.some((p) => p.id === item.pageId)) {
+      this.pages.push({ id: item.pageId, title: `Page ${this.pages.length + 1}` });
+    }
     this.pushUndoSnapshot(this.captureSnapshot());
     this.items.push(cloneItem(item));
   }
@@ -616,7 +636,8 @@ export class StrokeEngine {
     locked: boolean,
     items: BoardItem[] = [],
     pages: BoardPage[] = [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
-    activePageId = DEFAULT_PAGE_ID
+    activePageId = DEFAULT_PAGE_ID,
+    boardTheme: BoardTheme = 'grid'
   ): void {
     this.strokes = cloneStrokes(
       strokes.map((s) => ({ ...s, pageId: s.pageId || DEFAULT_PAGE_ID }))
@@ -631,6 +652,7 @@ export class StrokeEngine {
     this.redoStack = [];
     this.pendingErase = null;
     this.inkConfig = { ...inkConfig };
+    this.boardTheme = boardTheme;
     this.locked = locked;
   }
 
@@ -682,6 +704,9 @@ export class StrokeEngine {
       case 'ink_config':
         this.setInkConfig(msg.config);
         return true;
+      case 'board_theme':
+        this.setBoardTheme(msg.theme);
+        return true;
       case 'drawing_lock':
         this.setLocked(msg.locked);
         return true;
@@ -704,7 +729,8 @@ export class StrokeEngine {
           msg.locked,
           msg.items ?? [],
           msg.pages ?? [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
-          msg.activePageId ?? DEFAULT_PAGE_ID
+          msg.activePageId ?? DEFAULT_PAGE_ID,
+          msg.boardTheme ?? 'grid'
         );
         return true;
       default:
@@ -785,8 +811,9 @@ export function renderStrokeEngine(
 ): void {
   const unitScale = Math.max(1, frame.height) / 1000;
 
+  const targetPageId = options?.pageId ?? engine.getActivePageId();
   // 1. Render board items (pasted screenshots + formatted code cards) underneath ink
-  const items = engine.getActiveItems();
+  const items = engine.getActiveItems(targetPageId);
   for (const item of items) {
     if (item.kind === 'image') {
       drawImageItem(ctx, item, frame, options);
@@ -810,8 +837,8 @@ export function renderStrokeEngine(
     }
   }
 
-  // 2. Render ink strokes on active page
-  const strokes = engine.getAllStrokes();
+  // 2. Render ink strokes on target page
+  const strokes = engine.getAllStrokes(targetPageId);
   for (const stroke of strokes) {
     const alpha = engine.computeStrokeAlpha(stroke, now);
     if (alpha <= 0.005 || stroke.points.length === 0) continue;
@@ -1045,6 +1072,18 @@ function drawStroke(
   const hasVariablePressure =
     stroke.style.tool === 'pen' &&
     pts.some((pt) => pt.p !== undefined && Math.abs(pt.p - 0.5) > 0.03);
+
+  if (stroke.style.isGeometric) {
+    ctx.lineWidth = baseWidth;
+    ctx.beginPath();
+    ctx.moveTo(toX(pts[0].x), toY(pts[0].y));
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(toX(pts[i].x), toY(pts[i].y));
+    }
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
 
   if (!hasVariablePressure) {
     ctx.lineWidth = baseWidth;

@@ -1,4 +1,5 @@
 import {
+  BoardTheme,
   DrawTool,
   EraserMode,
   FADE_DURATION_OPTIONS_MS,
@@ -10,6 +11,7 @@ import { CanvasToolState } from './canvas-view';
 export interface ToolbarCallbacks {
   onToolChange: (partial: Partial<CanvasToolState>) => void;
   onInkConfigChange: (config: InkConfig) => void;
+  onBoardThemeChange: (theme: BoardTheme) => void;
   onUndo: () => void;
   onRedo: () => void;
   onClear: () => void;
@@ -19,6 +21,7 @@ export interface ToolbarCallbacks {
   onPrevPage: () => void;
   onNextPage: () => void;
   onAddPage: () => void;
+  onDeleteSelected: () => void;
 }
 
 const PRESET_COLORS = [
@@ -45,6 +48,12 @@ const SHAPE_OPTIONS: Array<{ tool: ShapeTool; label: string; icon: string }> = [
   { tool: 'ellipse', label: 'Circle', icon: '○' },
 ];
 
+const THEME_OPTIONS: Array<{ theme: BoardTheme; label: string }> = [
+  { theme: 'grid', label: 'Dot Grid' },
+  { theme: 'white', label: 'Pure White' },
+  { theme: 'dark', label: 'Dark Chalkboard' },
+];
+
 type PopoverKind = 'style' | 'shapes' | 'eraser' | 'ink' | 'insert' | 'more' | null;
 
 export class FloatingToolbar {
@@ -52,12 +61,14 @@ export class FloatingToolbar {
   private callbacks: ToolbarCallbacks;
   private toolState: CanvasToolState;
   private inkConfig: InkConfig;
+  private boardTheme: BoardTheme = 'grid';
   private lastShape: ShapeTool = 'arrow';
   private locked = false;
   private canUndo = false;
   private canRedo = false;
   private pageIndex = 0;
   private pageCount = 1;
+  private selectedItemId: string | null = null;
   private activePopover: PopoverKind = null;
   private dockedTop = false;
 
@@ -81,19 +92,23 @@ export class FloatingToolbar {
   update(params: {
     toolState?: CanvasToolState;
     inkConfig?: InkConfig;
+    boardTheme?: BoardTheme;
     locked?: boolean;
     canUndo?: boolean;
     canRedo?: boolean;
     pageIndex?: number;
     pageCount?: number;
+    selectedItemId?: string | null;
   }): void {
     if (params.toolState) this.toolState = { ...params.toolState };
     if (params.inkConfig) this.inkConfig = { ...params.inkConfig };
+    if (params.boardTheme) this.boardTheme = params.boardTheme;
     if (params.locked !== undefined) this.locked = params.locked;
     if (params.canUndo !== undefined) this.canUndo = params.canUndo;
     if (params.canRedo !== undefined) this.canRedo = params.canRedo;
     if (params.pageIndex !== undefined) this.pageIndex = params.pageIndex;
     if (params.pageCount !== undefined) this.pageCount = params.pageCount;
+    if (params.selectedItemId !== undefined) this.selectedItemId = params.selectedItemId;
     this.render();
   }
 
@@ -109,7 +124,7 @@ export class FloatingToolbar {
           : this.activePopover === 'eraser'
             ? null
             : 'eraser';
-    } else if (this.toolState.tool === tool) {
+    } else if (tool !== 'select' && this.toolState.tool === tool) {
       this.activePopover = this.activePopover === 'style' ? null : 'style';
     } else {
       this.activePopover = null;
@@ -146,11 +161,32 @@ export class FloatingToolbar {
       this.toolState.tool === 'eraser' ? '#ef4444' : this.toolState.color;
 
     const activeShapeMeta =
-      SHAPE_OPTIONS.find((s) => s.tool === (this.isShapeActive() ? this.toolState.tool : this.lastShape)) ??
-      SHAPE_OPTIONS[0];
+      SHAPE_OPTIONS.find(
+        (s) => s.tool === (this.isShapeActive() ? this.toolState.tool : this.lastShape)
+      ) ?? SHAPE_OPTIONS[0];
+
+    const selectionBar =
+      this.toolState.tool === 'select'
+        ? `
+      <div class="selection-pill">
+        <span>${
+          this.selectedItemId
+            ? 'Drag card to move • Drag blue corner to resize'
+            : 'Tap an image or code card to move or resize'
+        }</span>
+        ${
+          this.selectedItemId
+            ? '<button class="chip-btn danger" data-action="delete-selected">🗑️ Delete</button>'
+            : ''
+        }
+        <button class="chip-btn is-selected" data-action="back-to-pen">✏️ Draw</button>
+      </div>
+    `
+        : '';
 
     this.root.innerHTML = `
       ${this.renderPopover()}
+      ${selectionBar}
       <div class="floating-toolbar" role="toolbar" aria-label="Drawing controls">
         <div class="tb-group">
           ${this.toolBtn('pen', 'Pen', '✏️')}
@@ -161,6 +197,7 @@ export class FloatingToolbar {
             <span class="tb-tool-label">${activeShapeMeta.label}</span>
           </button>
           ${this.toolBtn('eraser', 'Eraser', '🧽')}
+          ${this.toolBtn('select', 'Move', '✋')}
         </div>
 
         <div class="tb-divider"></div>
@@ -195,7 +232,7 @@ export class FloatingToolbar {
           <span class="tb-pill-label">${this.locked ? 'Paused' : 'Active'}</span>
         </button>
 
-        <button class="tb-icon-btn ${this.activePopover === 'more' ? 'is-active' : ''}" data-action="popover-more" title="Surface Options">⚙️</button>
+        <button class="tb-icon-btn ${this.activePopover === 'more' ? 'is-active' : ''}" data-action="popover-more" title="Board Theme & Surface Options">⚙️</button>
       </div>
     `;
 
@@ -375,13 +412,23 @@ export class FloatingToolbar {
     return `
       <div class="tb-popover">
         <div class="popover-section">
+          <div class="popover-title">Whiteboard Theme (Synced to Laptop)</div>
+          <div class="preset-row">
+            ${THEME_OPTIONS.map(
+              (t) => `
+              <button
+                class="chip-btn ${this.boardTheme === t.theme ? 'is-selected' : ''}"
+                data-board-theme="${t.theme}"
+              >${t.label}</button>
+            `
+            ).join('')}
+          </div>
+        </div>
+        <div class="popover-section">
           <div class="popover-title">iPad Surface Preferences</div>
           <div class="toggle-list">
             <button class="chip-btn ${this.toolState.pencilOnly ? 'is-selected' : ''}" data-action="toggle-pencil-only">
               ${this.toolState.pencilOnly ? '✓ Apple Pencil Only (Palm Reject)' : 'Apple Pencil + Touch Enabled'}
-            </button>
-            <button class="chip-btn ${this.toolState.showGrid ? 'is-selected' : ''}" data-action="toggle-grid">
-              ${this.toolState.showGrid ? '✓ Subtle Dot Grid On' : 'Dot Grid Off'}
             </button>
             <button class="chip-btn" data-action="toggle-dock">
               Move Toolbar to ${this.dockedTop ? 'Bottom' : 'Top'}
@@ -411,6 +458,15 @@ export class FloatingToolbar {
       });
     });
 
+    this.root.querySelectorAll<HTMLButtonElement>('[data-board-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const theme = btn.dataset.boardTheme as BoardTheme;
+        this.boardTheme = theme;
+        this.callbacks.onBoardThemeChange(theme);
+        this.render();
+      });
+    });
+
     this.root
       .querySelector('[data-action="popover-shapes"]')
       ?.addEventListener('click', () => {
@@ -433,6 +489,13 @@ export class FloatingToolbar {
     this.root
       .querySelector('[data-action="popover-more"]')
       ?.addEventListener('click', () => this.togglePopover('more'));
+
+    this.root.querySelector('[data-action="delete-selected"]')?.addEventListener('click', () => {
+      this.callbacks.onDeleteSelected();
+    });
+    this.root.querySelector('[data-action="back-to-pen"]')?.addEventListener('click', () => {
+      this.selectTool('pen');
+    });
 
     this.root.querySelector('[data-action="pick-image"]')?.addEventListener('click', () => {
       this.activePopover = null;
@@ -473,7 +536,7 @@ export class FloatingToolbar {
       btn.addEventListener('click', () => {
         const color = btn.dataset.color!;
         this.toolState.color = color;
-        if (this.toolState.tool === 'eraser') {
+        if (this.toolState.tool === 'eraser' || this.toolState.tool === 'select') {
           this.toolState.tool = 'pen';
           this.callbacks.onToolChange({ color, tool: 'pen' });
         } else {
@@ -549,12 +612,6 @@ export class FloatingToolbar {
     this.root.querySelector('[data-action="toggle-pencil-only"]')?.addEventListener('click', () => {
       this.toolState.pencilOnly = !this.toolState.pencilOnly;
       this.callbacks.onToolChange({ pencilOnly: this.toolState.pencilOnly });
-      this.render();
-    });
-
-    this.root.querySelector('[data-action="toggle-grid"]')?.addEventListener('click', () => {
-      this.toolState.showGrid = !this.toolState.showGrid;
-      this.callbacks.onToolChange({ showGrid: this.toolState.showGrid });
       this.render();
     });
 

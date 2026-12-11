@@ -71,7 +71,7 @@ npm run dev:ipad
 3. Write with Apple Pencil or finger:
    - **Transparent Overlay Mode:** Strokes appear directly over live slides, docs, PDFs, or web apps while the webpage stays clickable (`pointer-events: none`).
    - **Blank Whiteboard Tab:** Click **Blank Whiteboard** in the extension popup anytime for a clean white, dot-grid, or chalkboard canvas (also works when viewing restricted `chrome://` pages).
-   - **Export PNG:** Click **Export PNG** in the extension popup to save a snapshot of the annotated screen, or in the Blank Whiteboard toolbar.
+   - **Export PNG & Multi-Page PDF:** Click **Export PNG** in the popup or whiteboard for the current view, or **Export PDF (All Pages)** on the Blank Whiteboard to save every page into one PDF.
 
 ---
 
@@ -83,7 +83,7 @@ npm run dev:ipad
   - On **Blank Whiteboard**, press `Cmd+V` (or drag & drop) to paste **screenshots/images** onto the board—syncs live to iPad, supports dragging/resizing/deleting, and exports in PNG snapshots.
   - Paste **code** (`Cmd+V` or **`</> Code`** button on Laptop Whiteboard or iPad) to auto-detect language (`Python`, `TypeScript`, `JavaScript`, `C++`, `Java`, `SQL`, `JSON`, `HTML/CSS`, `Bash`), auto-format indentation/keywords, and render syntax-highlighted **Code Cards** you can annotate directly over.
 - **Quick Shapes & Arrows:** Draw crisp **Arrows (`↗`)**, **Lines (`╱`)**, **Boxes (`□`)**, and **Circles (`○`)** alongside freehand ink—all compatible with Precision Eraser and Undo.
-- **Multi-Page Lecture Deck:** Add and switch between pages (`Page 1/N`, `+ New Page`) without wiping previous boards.
+- **Multi-Page Lecture Deck & iPad-Controlled Board Theme:** Add/switch pages (`Page 1/N`, `+ New Page`), move/resize pasted images or code cards on iPad using the **Move (`✋`)** tool, and switch whiteboard themes (`Dot Grid`, `Pure White`, `Dark Chalkboard`) from the iPad `⚙️` menu (auto-adapting black/white ink so strokes stay visible). Clear, Undo, and Theme controls live on the iPad to keep the laptop screen clean.
 
 ## iPad Controls & Ink Modes
 

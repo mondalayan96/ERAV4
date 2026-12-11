@@ -15,30 +15,21 @@
       </div>
 
       <div class="wb-center">
-        <button id="wb-prev-page" class="wb-btn" title="Previous Page">◀</button>
         <span id="wb-page-label" class="wb-page-label">Page 1 / 1</span>
-        <button id="wb-next-page" class="wb-btn" title="Next Page">▶</button>
-        <button id="wb-add-page" class="wb-btn" title="Add New Page">+ Page</button>
       </div>
 
       <div class="wb-right">
         <button id="wb-add-image" class="wb-btn" title="Insert image or press Cmd+V to paste screenshot">🖼️ Image</button>
         <button id="wb-add-code" class="wb-btn" title="Insert auto-formatted code card">&lt;/&gt; Code</button>
         <button id="wb-delete-item" class="wb-btn danger" hidden title="Delete selected image/code card">Delete Item</button>
-        <select id="wb-theme" class="wb-select" title="Board background">
-          <option value="theme-grid">Dot Grid</option>
-          <option value="theme-white">Pure White</option>
-          <option value="theme-dark">Dark Chalkboard</option>
-        </select>
-        <button id="wb-undo" class="wb-btn">Undo</button>
-        <button id="wb-clear" class="wb-btn">Clear</button>
-        <button id="wb-export" class="wb-btn primary">Export PNG</button>
+        <button id="wb-export-png" class="wb-btn">Export PNG</button>
+        <button id="wb-export-pdf" class="wb-btn primary">Export PDF (All Pages)</button>
       </div>
     </header>
 
     <main class="wb-stage" id="wb-stage">
       <canvas id="wb-canvas"></canvas>
-      <div class="wb-paste-hint">Tip: Press <strong>Cmd+V</strong> (or drop an image) to paste screenshots or code snippets directly onto the board</div>
+      <div class="wb-paste-hint">Draw, clear, undo, switch themes &amp; pages from iPad • Press <strong>Cmd+V</strong> here to paste screenshots or code</div>
       <input type="file" id="wb-file-input" accept="image/*" hidden />
     </main>
 

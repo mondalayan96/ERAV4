@@ -117,6 +117,7 @@ async function syncContentScriptOnTab(tab: chrome.tabs.Tab | null): Promise<bool
     items: state.items,
     pages: state.pages,
     activePageId: state.activePageId,
+    boardTheme: state.boardTheme,
     inkConfig: state.inkConfig,
     locked: state.locked,
     aspectRatio: state.aspectRatio,

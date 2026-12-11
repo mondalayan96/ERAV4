@@ -104,7 +104,8 @@ if (!window.__inkbridgeOverlayMounted) {
               message.locked,
               message.items,
               message.pages,
-              message.activePageId
+              message.activePageId,
+              message.boardTheme
             );
             this.engine.setAspectRatio(message.aspectRatio);
             this.host.style.display = this.enabled ? 'block' : 'none';

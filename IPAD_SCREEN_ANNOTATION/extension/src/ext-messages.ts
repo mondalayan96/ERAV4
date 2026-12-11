@@ -1,6 +1,7 @@
 import {
   AnnotationMessage,
   BoardItem,
+  BoardTheme,
   BoardPage,
   ConnectionStatus,
   DEFAULT_INK_CONFIG,
@@ -142,6 +143,7 @@ export type ContentScriptCommand =
       items: BoardItem[];
       pages: BoardPage[];
       activePageId: string;
+      boardTheme: BoardTheme;
       inkConfig: InkConfig;
       locked: boolean;
       aspectRatio: number;
@@ -159,6 +161,7 @@ export interface SyncStatePayload {
   items: BoardItem[];
   pages: BoardPage[];
   activePageId: string;
+  boardTheme: BoardTheme;
   inkConfig: InkConfig;
   locked: boolean;
   aspectRatio: number;
@@ -172,6 +175,7 @@ export const EMPTY_SYNC_STATE: SyncStatePayload = {
   items: [],
   pages: [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
   activePageId: DEFAULT_PAGE_ID,
+  boardTheme: 'grid',
   inkConfig: { ...DEFAULT_INK_CONFIG },
   locked: false,
   aspectRatio: 16 / 9,

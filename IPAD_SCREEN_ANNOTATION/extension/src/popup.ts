@@ -227,14 +227,6 @@ class PopupController {
       }
     });
 
-    document.getElementById('btn-clear')?.addEventListener('click', async () => {
-      await chrome.runtime.sendMessage({
-        target: 'background',
-        kind: 'send_to_ipad',
-        msg: { type: 'clear_canvas', clearId: `clr_${Date.now().toString(36)}` },
-      });
-    });
-
     document.getElementById('btn-detect-lan')?.addEventListener('click', async () => {
       await this.detectLanAndSave(true);
     });

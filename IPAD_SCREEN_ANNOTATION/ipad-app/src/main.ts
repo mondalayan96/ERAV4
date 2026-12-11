@@ -1,6 +1,7 @@
 import './styles.css';
 import {
   AnnotationMessage,
+  BoardTheme,
   CodeLanguage,
   ConnectionStatus,
   StrokeEngine,
@@ -312,6 +313,7 @@ class IpadApp {
       engine: this.engine,
       onEmit: (msg) => this.rtc.send(msg),
       onHistoryChange: () => this.syncToolbarState(),
+      onSelectionChange: () => this.syncToolbarState(),
     });
 
     fileInput.addEventListener('change', async () => {
@@ -334,6 +336,14 @@ class IpadApp {
         },
         onInkConfigChange: (config) => {
           this.canvasView?.setInkConfig(config);
+          this.syncToolbarState();
+        },
+        onBoardThemeChange: (theme: BoardTheme) => {
+          this.canvasView?.setBoardTheme(theme);
+          this.syncToolbarState();
+        },
+        onDeleteSelected: () => {
+          this.canvasView?.deleteSelectedItem();
           this.syncToolbarState();
         },
         onUndo: () => {
@@ -493,11 +503,13 @@ class IpadApp {
     this.toolbar?.update({
       toolState: this.canvasView?.getToolState(),
       inkConfig: this.engine.getInkConfig(),
+      boardTheme: this.engine.getBoardTheme(),
       locked,
       canUndo: this.engine.canUndo(),
       canRedo: this.engine.canRedo(),
       pageIndex,
       pageCount: pages.length,
+      selectedItemId: this.canvasView?.getSelectedItemId() ?? null,
     });
   }
 

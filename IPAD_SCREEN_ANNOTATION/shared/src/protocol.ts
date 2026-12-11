@@ -11,7 +11,9 @@ export type TransportKind = 'none' | 'webrtc' | 'websocket';
 
 export type ShapeTool = 'line' | 'arrow' | 'rect' | 'ellipse';
 
-export type DrawTool = 'pen' | 'highlighter' | 'laser' | 'eraser' | ShapeTool;
+export type BoardTheme = 'grid' | 'white' | 'dark';
+
+export type DrawTool = 'select' | 'pen' | 'highlighter' | 'laser' | 'eraser' | ShapeTool;
 
 export type EraserMode = 'segment' | 'stroke';
 
@@ -109,6 +111,8 @@ export interface StrokeStyle {
   opacity: number;
   /** Null for persistent ink; positive ms for auto-fade ink or laser trail */
   fadeDurationMs: number | null;
+  /** True for geometric shapes/arrows to disable curve smoothing */
+  isGeometric?: boolean;
 }
 
 export interface SerializedStroke {
@@ -222,6 +226,10 @@ export type AnnotationMessage =
       config: InkConfig;
     }
   | {
+      type: 'board_theme';
+      theme: BoardTheme;
+    }
+  | {
       type: 'drawing_lock';
       locked: boolean;
     }
@@ -247,6 +255,7 @@ export type AnnotationMessage =
       items: BoardItem[];
       pages: BoardPage[];
       activePageId: string;
+      boardTheme?: BoardTheme;
       inkConfig: InkConfig;
       locked: boolean;
     }

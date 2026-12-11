@@ -15,6 +15,7 @@ import {
   ViewUpdateEvent,
 } from './ext-messages';
 import { ImageCache } from './image-cache';
+import { buildMultiPagePdfBlob, renderSinglePageDataUrl } from './pdf-export';
 
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -36,7 +37,6 @@ async function compressImageFile(
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close();
 
-  // Prefer JPEG 0.85 for photos/large screenshots to keep WebRTC/WS fast, PNG if small
   const pngUrl = off.toDataURL('image/png');
   const dataUrl = pngUrl.length > 260_000 ? off.toDataURL('image/jpeg', 0.86) : pngUrl;
   return { dataUrl, width: w, height: h };
@@ -64,7 +64,6 @@ class WhiteboardPage {
   private statusEl = document.getElementById('wb-status')!;
   private pageLabelEl = document.getElementById('wb-page-label')!;
   private deleteItemBtn = document.getElementById('wb-delete-item') as HTMLButtonElement;
-  private themeSelect = document.getElementById('wb-theme') as HTMLSelectElement;
   private fileInput = document.getElementById('wb-file-input') as HTMLInputElement;
 
   private codeModal = document.getElementById('code-modal')!;
@@ -84,6 +83,14 @@ class WhiteboardPage {
       this.reportViewport();
     });
 
+    // Resync full state whenever tab becomes visible/focused so background page switches never lag
+    window.addEventListener('focus', () => void this.syncStateFromBackground());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        void this.syncStateFromBackground();
+      }
+    });
+
     this.bindUi();
     this.bindClipboardAndDrop();
     this.bindItemInteractions();
@@ -94,6 +101,11 @@ class WhiteboardPage {
 
   private async initSession(): Promise<void> {
     await chrome.runtime.sendMessage({ target: 'background', kind: 'ensure_session' });
+    await this.syncStateFromBackground();
+    this.reportViewport();
+  }
+
+  private async syncStateFromBackground(): Promise<void> {
     const res = (await chrome.runtime.sendMessage({
       target: 'background',
       kind: 'get_sync_state',
@@ -107,12 +119,12 @@ class WhiteboardPage {
         res.state.locked,
         res.state.items,
         res.state.pages,
-        res.state.activePageId
+        res.state.activePageId,
+        res.state.boardTheme
       );
-      this.updatePageUi();
+      this.syncThemeAndPageUi();
       this.markDirty();
     }
-    this.reportViewport();
   }
 
   private emitToIpad(msg: AnnotationMessage): void {
@@ -135,22 +147,12 @@ class WhiteboardPage {
   }
 
   private bindUi(): void {
-    this.themeSelect.addEventListener('change', () => {
-      document.body.className = this.themeSelect.value;
+    document.getElementById('wb-export-png')?.addEventListener('click', () => {
+      this.exportCurrentPagePng();
     });
 
-    document.getElementById('wb-undo')?.addEventListener('click', () => {
-      this.emitToIpad({ type: 'undo' });
-    });
-
-    document.getElementById('wb-clear')?.addEventListener('click', () => {
-      this.selectedItemId = null;
-      this.updateSelectionUi();
-      this.emitToIpad({ type: 'clear_canvas', clearId: makeId('clr') });
-    });
-
-    document.getElementById('wb-export')?.addEventListener('click', () => {
-      this.exportPng();
+    document.getElementById('wb-export-pdf')?.addEventListener('click', () => {
+      this.exportAllPagesPdf();
     });
 
     document.getElementById('wb-add-image')?.addEventListener('click', () => {
@@ -165,35 +167,6 @@ class WhiteboardPage {
 
     this.deleteItemBtn.addEventListener('click', () => {
       this.deleteSelectedItem();
-    });
-
-    // Multi-page controls
-    document.getElementById('wb-add-page')?.addEventListener('click', () => {
-      const pages = this.engine.getPages();
-      const page = { id: makeId('pg'), title: `Page ${pages.length + 1}` };
-      this.selectedItemId = null;
-      this.updateSelectionUi();
-      this.emitToIpad({ type: 'page_create', page });
-    });
-
-    document.getElementById('wb-prev-page')?.addEventListener('click', () => {
-      const pages = this.engine.getPages();
-      const idx = pages.findIndex((p) => p.id === this.engine.getActivePageId());
-      if (idx > 0) {
-        this.selectedItemId = null;
-        this.updateSelectionUi();
-        this.emitToIpad({ type: 'page_select', pageId: pages[idx - 1].id });
-      }
-    });
-
-    document.getElementById('wb-next-page')?.addEventListener('click', () => {
-      const pages = this.engine.getPages();
-      const idx = pages.findIndex((p) => p.id === this.engine.getActivePageId());
-      if (idx >= 0 && idx < pages.length - 1) {
-        this.selectedItemId = null;
-        this.updateSelectionUi();
-        this.emitToIpad({ type: 'page_select', pageId: pages[idx + 1].id });
-      }
     });
 
     // Code modal
@@ -225,10 +198,7 @@ class WhiteboardPage {
     });
 
     window.addEventListener('keydown', (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && this.codeModal.hidden) {
-        e.preventDefault();
-        this.emitToIpad({ type: 'undo' });
-      } else if (
+      if (
         (e.key === 'Delete' || e.key === 'Backspace') &&
         this.selectedItemId &&
         this.codeModal.hidden &&
@@ -314,7 +284,7 @@ class WhiteboardPage {
           const hy = (current.y + current.height) * rect.height;
           const px = e.clientX - rect.left;
           const py = e.clientY - rect.top;
-          if (Math.abs(px - hx) < 16 && Math.abs(py - hy) < 16) {
+          if (Math.abs(px - hx) < 18 && Math.abs(py - hy) < 18) {
             this.dragMode = 'resize';
             this.dragStartNorm = { x: nx, y: ny };
             this.dragStartBounds = {
@@ -481,7 +451,8 @@ class WhiteboardPage {
     this.deleteItemBtn.hidden = !this.selectedItemId;
   }
 
-  private updatePageUi(): void {
+  private syncThemeAndPageUi(): void {
+    document.body.className = `theme-${this.engine.getBoardTheme()}`;
     const pages = this.engine.getPages();
     const idx = Math.max(
       0,
@@ -498,7 +469,7 @@ class WhiteboardPage {
         this.applySnapshot(message.snapshot);
       } else if (message.kind === 'annotation_event') {
         if (this.engine.applyMessage(message.msg)) {
-          this.updatePageUi();
+          this.syncThemeAndPageUi();
           this.markDirty();
         }
       }
@@ -570,44 +541,36 @@ class WhiteboardPage {
     }
   }
 
-  private exportPng(): void {
-    const prevSelected = this.selectedItemId;
-    this.selectedItemId = null;
-    this.dirty = true;
-    this.render();
-
-    const out = document.createElement('canvas');
-    out.width = this.canvas.width;
-    out.height = this.canvas.height;
-    const octx = out.getContext('2d');
-    if (!octx) return;
-
-    const theme = this.themeSelect.value;
-    octx.fillStyle = theme === 'theme-dark' ? '#0f172a' : '#ffffff';
-    octx.fillRect(0, 0, out.width, out.height);
-
-    if (theme === 'theme-grid') {
-      const dpr = out.width / this.cssWidth;
-      const step = 24 * dpr;
-      octx.fillStyle = '#cbd5e1';
-      for (let x = step; x < out.width; x += step) {
-        for (let y = step; y < out.height; y += step) {
-          octx.beginPath();
-          octx.arc(x, y, 1.2 * dpr, 0, Math.PI * 2);
-          octx.fill();
-        }
-      }
-    }
-
-    octx.drawImage(this.canvas, 0, 0);
-
-    this.selectedItemId = prevSelected;
-    this.markDirty();
-
+  private exportCurrentPagePng(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const { dataUrl } = renderSinglePageDataUrl(
+      this.engine,
+      this.engine.getActivePageId(),
+      this.cssWidth,
+      this.cssHeight,
+      dpr,
+      this.imageCache,
+      'image/png'
+    );
     const a = document.createElement('a');
-    a.href = out.toDataURL('image/png');
-    a.download = `inkbridge-whiteboard-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
+    a.href = dataUrl;
+    a.download = `inkbridge-page-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
     a.click();
+  }
+
+  private exportAllPagesPdf(): void {
+    const pdfBlob = buildMultiPagePdfBlob(
+      this.engine,
+      this.cssWidth,
+      this.cssHeight,
+      this.imageCache
+    );
+    const url = URL.createObjectURL(pdfBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `inkbridge-notes-${new Date().toISOString().replace(/[:.]/g, '-')}.pdf`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 }
 
