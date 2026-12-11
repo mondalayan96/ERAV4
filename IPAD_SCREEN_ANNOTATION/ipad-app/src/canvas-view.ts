@@ -52,7 +52,7 @@ async function compressImageBlob(
   blob: Blob
 ): Promise<{ dataUrl: string; width: number; height: number }> {
   const bitmap = await createImageBitmap(blob);
-  const maxDim = 1400;
+  const maxDim = 960;
   const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * scale));
   const h = Math.max(1, Math.round(bitmap.height * scale));
@@ -65,7 +65,7 @@ async function compressImageBlob(
   bitmap.close();
 
   const pngUrl = off.toDataURL('image/png');
-  const dataUrl = pngUrl.length > 260_000 ? off.toDataURL('image/jpeg', 0.86) : pngUrl;
+  const dataUrl = pngUrl.length > 90_000 ? off.toDataURL('image/jpeg', 0.78) : pngUrl;
   return { dataUrl, width: w, height: h };
 }
 

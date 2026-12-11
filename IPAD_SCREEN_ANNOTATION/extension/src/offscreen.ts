@@ -1,7 +1,14 @@
 import {
   AnnotationMessage,
+  BoardItem,
+  BoardPage,
+  BoardTheme,
   ClientSignalingMessage,
   ConnectionStatus,
+  DEFAULT_INK_CONFIG,
+  DEFAULT_PAGE_ID,
+  InkConfig,
+  SerializedStroke,
   ServerSignalingMessage,
   StrokeEngine,
   TransportKind,
@@ -17,6 +24,18 @@ const RTC_CONFIG: RTCConfiguration = {
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
 };
 
+const BOARD_STATE_KEY = 'inkbridge_board_state_v1';
+
+interface PersistedBoardState {
+  strokes: SerializedStroke[];
+  items: BoardItem[];
+  pages: BoardPage[];
+  activePageId: string;
+  boardTheme: BoardTheme;
+  inkConfig: InkConfig;
+  locked: boolean;
+}
+
 class OffscreenSessionManager {
   private ws: WebSocket | null = null;
   private pc: RTCPeerConnection | null = null;
@@ -24,6 +43,9 @@ class OffscreenSessionManager {
   private pendingIce: RTCIceCandidateInit[] = [];
 
   private engine = new StrokeEngine();
+  private readyPromise: Promise<void>;
+  private persistTimer: number | null = null;
+
   private serverWsUrl = '';
   private roomCode = '';
   private status: ConnectionStatus = 'disconnected';
@@ -36,9 +58,67 @@ class OffscreenSessionManager {
   private pendingRoomWaiters: Array<(state: SyncStatePayload) => void> = [];
 
   constructor() {
+    this.readyPromise = this.restoreBoardState();
     setInterval(() => {
-      this.engine.pruneAndNeedsAnimation(Date.now());
+      const { pruned } = this.engine.pruneAndNeedsAnimation(Date.now());
+      if (pruned) this.schedulePersist();
     }, 1000);
+  }
+
+  async waitUntilReady(): Promise<void> {
+    await this.readyPromise;
+  }
+
+  private async restoreBoardState(): Promise<void> {
+    try {
+      const stored = await chrome.storage.local.get(BOARD_STATE_KEY);
+      const data = stored[BOARD_STATE_KEY] as PersistedBoardState | undefined;
+      if (data && Array.isArray(data.strokes)) {
+        this.engine.replaceState(
+          data.strokes,
+          data.inkConfig ?? { ...DEFAULT_INK_CONFIG },
+          Boolean(data.locked),
+          Array.isArray(data.items) ? data.items : [],
+          Array.isArray(data.pages) && data.pages.length > 0
+            ? data.pages
+            : [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
+          data.activePageId ?? DEFAULT_PAGE_ID,
+          data.boardTheme ?? 'grid'
+        );
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }
+
+  private schedulePersist(immediate = false): void {
+    const flush = () => {
+      this.persistTimer = null;
+      const payload: PersistedBoardState = {
+        strokes: this.engine.getCommittedStrokesSnapshot(),
+        items: this.engine.getAllItemsSnapshot(),
+        pages: this.engine.getPages(),
+        activePageId: this.engine.getActivePageId(),
+        boardTheme: this.engine.getBoardTheme(),
+        inkConfig: this.engine.getInkConfig(),
+        locked: this.engine.isLocked(),
+      };
+      void chrome.storage.local.set({ [BOARD_STATE_KEY]: payload }).catch(() => {
+        // Ignore quota errors
+      });
+    };
+
+    if (immediate) {
+      if (this.persistTimer !== null) {
+        clearTimeout(this.persistTimer);
+        this.persistTimer = null;
+      }
+      flush();
+      return;
+    }
+
+    if (this.persistTimer !== null) return;
+    this.persistTimer = window.setTimeout(flush, 200);
   }
 
   init(serverWsUrl: string, requestedRoomCode?: string): void {
@@ -139,6 +219,9 @@ class OffscreenSessionManager {
       msg.type === 'page_delete'
     ) {
       this.engine.applyMessage(msg);
+      this.schedulePersist(
+        msg.type === 'item_add' || msg.type === 'clear_canvas' || msg.type === 'item_remove'
+      );
       this.emitToBackground({
         target: 'background',
         kind: 'offscreen_annotation',
@@ -146,9 +229,15 @@ class OffscreenSessionManager {
       });
     }
 
-    if (this.dc && this.dc.readyState === 'open') {
+    const raw = JSON.stringify(msg);
+    if (
+      this.dc &&
+      this.dc.readyState === 'open' &&
+      raw.length <= 14_000 &&
+      this.dc.bufferedAmount < 65_536
+    ) {
       try {
-        this.dc.send(JSON.stringify(msg));
+        this.dc.send(raw);
         return;
       } catch {
         // Fallback to WebSocket relay
@@ -494,7 +583,28 @@ class OffscreenSessionManager {
       return;
     }
 
-    this.engine.applyMessage(msg);
+    const changed = this.engine.applyMessage(msg);
+    if (
+      changed &&
+      (msg.type === 'stroke_end' ||
+        msg.type === 'erase_end' ||
+        msg.type === 'clear_canvas' ||
+        msg.type === 'undo' ||
+        msg.type === 'redo' ||
+        msg.type === 'item_add' ||
+        msg.type === 'item_update' ||
+        msg.type === 'item_remove' ||
+        msg.type === 'page_create' ||
+        msg.type === 'page_select' ||
+        msg.type === 'page_delete' ||
+        msg.type === 'board_theme' ||
+        msg.type === 'ink_config')
+    ) {
+      this.schedulePersist(
+        msg.type === 'item_add' || msg.type === 'clear_canvas' || msg.type === 'stroke_end'
+      );
+    }
+
     this.emitToBackground({
       target: 'background',
       kind: 'offscreen_annotation',
@@ -530,31 +640,34 @@ const manager = new OffscreenSessionManager();
 chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendResponse) => {
   if (!message || message.target !== 'offscreen') return false;
 
-  switch (message.kind) {
-    case 'offscreen_init':
-      manager.init(message.serverWsUrl, message.roomCode);
-      sendResponse(manager.getSyncState());
-      return true;
-    case 'offscreen_new_room':
-      void manager.createNewRoom(message.serverWsUrl).then((state) => {
-        sendResponse(state);
-      });
-      return true;
-    case 'offscreen_send':
-      manager.sendToIpad(message.msg);
-      sendResponse({ ok: true });
-      return true;
-    case 'offscreen_get_state':
-      sendResponse(manager.getSyncState());
-      return true;
-    case 'offscreen_viewport':
-      manager.setViewport(message.width, message.height);
-      sendResponse({ ok: true });
-      return true;
-    case 'offscreen_mirror_out':
-      manager.sendMirrorSignal(message.payload);
-      sendResponse({ ok: true });
-      return true;
-  }
-  return false;
+  void (async () => {
+    await manager.waitUntilReady();
+
+    switch (message.kind) {
+      case 'offscreen_init':
+        manager.init(message.serverWsUrl, message.roomCode);
+        sendResponse(manager.getSyncState());
+        break;
+      case 'offscreen_new_room':
+        sendResponse(await manager.createNewRoom(message.serverWsUrl));
+        break;
+      case 'offscreen_send':
+        manager.sendToIpad(message.msg);
+        sendResponse({ ok: true });
+        break;
+      case 'offscreen_get_state':
+        sendResponse(manager.getSyncState());
+        break;
+      case 'offscreen_viewport':
+        manager.setViewport(message.width, message.height);
+        sendResponse({ ok: true });
+        break;
+      case 'offscreen_mirror_out':
+        manager.sendMirrorSignal(message.payload);
+        sendResponse({ ok: true });
+        break;
+    }
+  })();
+
+  return true;
 });

@@ -426,8 +426,14 @@ export class StrokeEngine {
   }
 
   addItem(item: BoardItem): void {
+    if (this.items.some((it) => it.id === item.id)) {
+      return;
+    }
     if (!this.pages.some((p) => p.id === item.pageId)) {
       this.pages.push({ id: item.pageId, title: `Page ${this.pages.length + 1}` });
+    }
+    if (this.activePageId !== item.pageId) {
+      this.activePageId = item.pageId;
     }
     this.pushUndoSnapshot(this.captureSnapshot());
     this.items.push(cloneItem(item));

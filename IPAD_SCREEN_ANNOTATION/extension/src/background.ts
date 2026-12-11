@@ -370,6 +370,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case 'send_to_ipad': {
+        await loadConfig();
+        await sendToOffscreen({
+          target: 'offscreen',
+          kind: 'offscreen_init',
+          serverWsUrl: httpToWsUrl(settings.serverHttpUrl),
+          roomCode: latestState.roomCode || undefined,
+        });
         await sendToOffscreen({
           target: 'offscreen',
           kind: 'offscreen_send',
@@ -380,11 +387,20 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case 'get_sync_state': {
+        await loadConfig();
+        const initState = await sendToOffscreen<SyncStatePayload>({
+          target: 'offscreen',
+          kind: 'offscreen_init',
+          serverWsUrl: httpToWsUrl(settings.serverHttpUrl),
+          roomCode: latestState.roomCode || undefined,
+        });
         const state =
+          initState ??
           (await sendToOffscreen<SyncStatePayload>({
             target: 'offscreen',
             kind: 'offscreen_get_state',
-          })) ?? latestState;
+          })) ??
+          latestState;
         latestState = state;
         sendResponse({
           snapshot: await buildSnapshot(),

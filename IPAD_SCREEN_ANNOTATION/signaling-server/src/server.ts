@@ -297,9 +297,13 @@ function serveStaticIpadApp(reqUrl: string, res: http.ServerResponse): boolean {
   if (!fs.existsSync(targetFile)) return false;
 
   const ext = path.extname(targetFile);
-  res.writeHead(200, {
+  const headers: Record<string, string> = {
     'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
-  });
+  };
+  if (ext === '.html') {
+    headers['Cache-Control'] = 'no-store, must-revalidate';
+  }
+  res.writeHead(200, headers);
   fs.createReadStream(targetFile).pipe(res);
   return true;
 }

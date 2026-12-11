@@ -118,9 +118,15 @@ export class IpadRtcClient {
   }
 
   send(msg: AnnotationMessage): void {
-    if (this.dc && this.dc.readyState === 'open') {
+    const raw = JSON.stringify(msg);
+    if (
+      this.dc &&
+      this.dc.readyState === 'open' &&
+      raw.length <= 14_000 &&
+      this.dc.bufferedAmount < 65_536
+    ) {
       try {
-        this.dc.send(JSON.stringify(msg));
+        this.dc.send(raw);
         return;
       } catch {
         // Fallback to WebSocket relay below
