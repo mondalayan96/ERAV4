@@ -4,6 +4,104 @@ InkBridge lets a teacher write or draw on an iPad (with **Apple Pencil** or touc
 
 ---
 
+## Quick Start (For Users)
+
+### Prerequisites
+- **Node.js 20+** and **npm 9+**
+- **Google Chrome** on your Mac or Windows laptop
+- **iPad** on the **same Wi-Fi network** as your laptop
+
+### Step 1: One-Time Install & Build
+From `ERAV4/IPAD_SCREEN_ANNOTATION`:
+
+```bash
+npm install
+npm run build
+```
+
+You only need to run these two commands once (and again only if you pull code updates or edit source files).
+
+### Step 2: Load the Chrome Extension (One-Time)
+1. Open Google Chrome and go to `chrome://extensions`.
+2. Turn on **Developer mode** (top-right toggle).
+3. Click **Load unpacked** and select the `IPAD_SCREEN_ANNOTATION/extension/dist` folder.
+4. Click the puzzle icon in Chrome's toolbar and **pin InkBridge** for easy access.
+
+### Step 3: Start the Signaling Server
+
+Choose **one** of the options below:
+
+#### Option A: Automatic Background Server on macOS (Recommended — Zero Terminal Later)
+Run this once to register a macOS `LaunchAgent` that starts the server automatically at login and keeps it running silently in the background (serving both WebSocket signaling and the built iPad web app on port `8787`):
+
+```bash
+./scripts/install-launchagent-mac.sh
+```
+
+- Check status anytime: `curl http://127.0.0.1:8787/health`
+- View logs: `~/Library/Logs/inkbridge-signaling.log`
+- Stop & remove background service: `./scripts/uninstall-launchagent-mac.sh`
+
+#### Option B: Manual Start (Windows / Linux / On-Demand Mac)
+Run in a terminal whenever you want to teach:
+
+```bash
+npm run start --workspace=signaling-server
+```
+
+This starts a single server on `http://0.0.0.0:8787` that handles both signaling (`/ws`) and the built iPad app (`ipad-app/dist`).
+
+#### Option C: Developer Mode (Hot Reload for Code Changes)
+Run the signaling server and Vite iPad dev server in two terminals:
+
+```bash
+# Terminal 1 (port 8787)
+npm run dev:server
+
+# Terminal 2 (port 5173)
+npm run dev:ipad
+```
+
+*(Note: When Vite dev server is running on port `5173`, set the iPad URL in the extension popup settings to `http://<your-lan-ip>:5173`, or click **Auto-Detect LAN IP** after stopping `ipad-app/dist` / adjusting port.)*
+
+### Step 4: Pair Your iPad & Start Teaching
+1. On your laptop, click the **InkBridge** extension icon in Chrome.
+   - It automatically creates a 6-character **Room Code**, detects your laptop's Wi-Fi IP via `/info`, and shows a scannable **QR code**.
+2. Point your **iPad Camera** at the QR code and tap the link to open Safari (or open `http://<laptop-lan-ip>:8787` in Safari and type the 6-character code).
+3. Write with Apple Pencil or finger:
+   - **Transparent Overlay Mode:** Strokes appear directly over live slides, docs, PDFs, or web apps while the webpage stays clickable (`pointer-events: none`).
+   - **Blank Whiteboard Tab:** Click **Blank Whiteboard** in the extension popup anytime for a clean white, dot-grid, or chalkboard canvas (also works when viewing restricted `chrome://` pages).
+   - **Export PNG:** Click **Export PNG** in the extension popup to save a snapshot of the annotated screen, or in the Blank Whiteboard toolbar.
+
+---
+
+## iPad Controls & Ink Modes
+
+- **Pen, Highlighter, Laser Pointer, Precision Eraser:** Smooth `PointerEvent` + `getCoalescedEvents()` rendering with Apple Pencil pressure support and local-first zero-lag drawing.
+- **Precision Eraser Modes:** Choose **Segment Cut** (erases only the touched part of a stroke) or **Whole Stroke** inside the Eraser popover.
+- **Configurable Ink Behavior (Not Forced Auto-Fade):**
+  - **Persistent (Default):** Strokes stay on both iPad and Laptop until manually erased or cleared.
+  - **Auto-Fade:** Toggle on/off and pick `2s`, `4s`, or `6s` fade duration.
+- **Undo / Redo / Clear:** Clearing the canvas pushes a snapshot so tapping **Undo** restores accidental clears immediately.
+- **Writing Lock / Pause:** Pause writing while resting your hand or repositioning the iPad.
+- **Apple Pencil Only (Palm Rejection):** Toggle inside the `⚙️` popover to ignore stray finger touches.
+- **Full-Screen PWA Mode:** In iPad Safari, tap **Share → Add to Home Screen** to launch InkBridge without Safari's address bar.
+
+---
+
+## Troubleshooting
+
+- **QR code doesn't open on iPad:**
+  - Make sure both laptop and iPad are on the **same Wi-Fi network** (guest/campus networks with client isolation block peer/LAN traffic).
+  - If macOS asks *"Do you want the application node to accept incoming network connections?"*, click **Allow**.
+  - Open **Server & LAN Pairing Settings** in the extension popup and click **Auto-Detect LAN IP**.
+- **Extension says the current page blocks overlays:**
+  - Chrome prevents content scripts on `chrome://`, `chrome-extension://`, and Chrome Web Store pages. Click **Blank Whiteboard** in the popup to draw there instead.
+- **After editing source code on macOS with auto-start enabled:**
+  - Re-run `npm run build && ./scripts/install-launchagent-mac.sh` so the background service picks up the new build.
+
+---
+
 ## Architecture & Repository Layout
 
 ```text
@@ -24,105 +122,20 @@ InkBridge lets a teacher write or draw on an iPad (with **Apple Pencil** or touc
 │       ├── canvas-view.ts    # PointerEvent + getCoalescedEvents(), local-first rendering, Active Frame
 │       ├── toolbar.ts        # Thumb-friendly floating toolbar (ink, fade, eraser, lock)
 │       └── styles.css
-└── extension/            # Chrome Extension (Manifest V3)
-    ├── public/               # manifest.json, popup.html/css, whiteboard.html/css, offscreen.html, icons
-    ├── build.mjs             # esbuild bundler for background, offscreen, content, popup, whiteboard
-    └── src/
-        ├── ext-messages.ts   # Typed internal MV3 messaging contracts
-        ├── offscreen.ts      # Offscreen WebRTC DataChannel + WebSocket signaling + StrokeEngine state
-        ├── background.ts     # Service worker: tab injection, offscreen lifecycle, PNG snapshot
-        ├── content.ts        # Shadow-DOM transparent click-through <canvas> overlay
-        ├── whiteboard.ts     # Standalone Blank Whiteboard fallback tab + PNG export
-        └── popup.ts          # QR code pairing, 6-char room code, LAN auto-detect, quick controls
+├── extension/            # Chrome Extension (Manifest V3)
+│   ├── public/               # manifest.json, popup.html/css, whiteboard.html/css, offscreen.html, icons
+│   ├── build.mjs             # esbuild bundler for background, offscreen, content, popup, whiteboard
+│   └── src/
+│       ├── ext-messages.ts   # Typed internal MV3 messaging contracts
+│       ├── offscreen.ts      # Offscreen WebRTC DataChannel + WebSocket signaling + StrokeEngine state
+│       ├── background.ts     # Service worker: tab injection, offscreen lifecycle, PNG snapshot
+│       ├── content.ts        # Shadow-DOM transparent click-through <canvas> overlay
+│       ├── whiteboard.ts     # Standalone Blank Whiteboard fallback tab + PNG export
+│       └── popup.ts          # QR code pairing, 6-char room code, LAN auto-detect, quick controls
+└── scripts/              # macOS LaunchAgent install/uninstall scripts for zero-terminal auto-start
 ```
 
 ### Real-Time Transport Design
 - **Primary transport:** **WebRTC `RTCDataChannel`** (`ordered: true`) negotiated between the Chrome Extension's MV3 Offscreen Document (`extension/src/offscreen.ts`) and the iPad Web App (`ipad-app/src/rtc-client.ts`).
 - **Automatic fallback:** **WebSocket relay** (`relay_data` in `signaling-server/src/server.ts`) activates immediately upon room pairing and seamlessly carries strokes whenever peer-to-peer WebRTC cannot connect directly or drops.
 - **Reconnection:** Both peers automatically reconnect with exponential backoff on Wi-Fi blips or iPad screen sleep (`visibilitychange` / `online`), restoring the exact canvas state via `sync_state_request` / `sync_state_response`.
-
----
-
-## Quick Start (Local Development)
-
-### Prerequisites
-- **Node.js 20+** and **npm 9+**
-- **Google Chrome** (on Mac or Windows laptop)
-- **iPad** on the same Wi-Fi network as the laptop
-
-### 1. Install Dependencies & Build Shared + Extension
-From the repository root:
-
-```bash
-npm install
-npm run build:shared
-npm run build:extension
-```
-
-> **Tip:** To build everything (including a production `ipad-app/dist` bundle that the signaling server can serve directly on port `8787`), run:
-> ```bash
-> npm run build
-> ```
-
-### 2. Start the Signaling Server
-In terminal 1:
-
-```bash
-npm run dev:server
-```
-
-This starts the WebSocket & HTTP server on `http://0.0.0.0:8787` (WebSocket at `/ws`, LAN IP discovery at `/info`).
-
-
-### Optional: Auto-Start Signaling Server on macOS (Zero Terminal)
-To run the signaling server + built iPad app automatically in the background at login:
-
-```bash
-./scripts/install-launchagent-mac.sh
-```
-
-To stop and remove the background service:
-
-```bash
-./scripts/uninstall-launchagent-mac.sh
-```
-
-### 3. Start the iPad Web App (Dev Mode)
-In terminal 2:
-
-```bash
-npm run dev:ipad
-```
-
-This runs Vite with `--host 0.0.0.0` on port `5173`, allowing your iPad on the same Wi-Fi to reach it via your laptop's LAN IP (e.g., `http://192.168.1.42:5173`).
-
-> **Single-server option:** If you ran `npm run build`, the signaling server automatically serves the built `ipad-app/dist` bundle at `http://<your-lan-ip>:8787`, so you don't even need the Vite dev server running.
-
-### 4. Load the Chrome Extension (Unpacked)
-1. Open Chrome and navigate to `chrome://extensions`.
-2. Enable **Developer mode** (top right).
-3. Click **Load unpacked** and select the `extension/dist` folder.
-4. Pin **InkBridge** to your Chrome toolbar.
-
-### 5. Pair & Teach
-1. Click the **InkBridge** extension icon on your laptop.
-   - The popup automatically creates a 6-character room code, auto-detects your laptop's LAN IP from `http://localhost:8787/info`, and renders a scannable **QR code**.
-2. Scan the QR code with your **iPad Camera** (or open `http://<laptop-lan-ip>:5173` in Safari and enter the 6-character room code).
-3. Start writing on your iPad:
-   - **Transparent Overlay Mode:** Strokes appear directly over slides, docs, or web apps while the page stays clickable (`pointer-events: none`).
-   - **Blank Whiteboard Tab:** Click **Blank Whiteboard** in the extension popup anytime you want a clean board (or when on a restricted `chrome://` page).
-   - **Export PNG:** Click **Export PNG** in the popup (captures visible tab + annotations) or inside the Blank Whiteboard toolbar.
-
----
-
-## iPad Controls & Ink Modes
-
-- **Tools:** Pen (with Apple Pencil pressure sensitivity), Highlighter, Laser Pointer (glowing cursor + decaying trail), and Precision Eraser.
-- **Precision Eraser Modes:** Switch between **Segment Cut** (erases only the touched portion of a stroke) and **Whole Stroke** inside the Eraser popover.
-- **Configurable Ink Behavior (not forced auto-fade):**
-  - **Persistent (Default):** Strokes stay visible until manually erased or cleared.
-  - **Auto-Fade:** Toggle on/off and choose `2s`, `4s`, or `6s` fade duration.
-- **Undo / Redo / Clear:** Clearing the canvas saves a snapshot so tapping **Undo** restores your diagram immediately.
-- **Writing Lock / Pause:** Temporarily pause ink input while adjusting your hand or iPad.
-- **Apple Pencil Only Toggle:** Inside the `⚙️` popover, enable **Apple Pencil Only** to ignore stray palm/finger touches.
-- **Add to Home Screen:** In iPad Safari, tap **Share → Add to Home Screen** to run InkBridge as a full-screen standalone PWA without browser chrome.
