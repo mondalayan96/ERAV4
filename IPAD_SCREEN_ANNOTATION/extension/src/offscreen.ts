@@ -249,7 +249,7 @@ class OffscreenSessionManager {
       msg.type === 'undo' ||
       msg.type === 'redo' ||
       msg.type === 'ink_config' ||
-      msg.type === 'board_theme' ||
+      msg.type === 'board_style' ||
       msg.type === 'drawing_lock' ||
       msg.type === 'item_add' ||
       msg.type === 'item_update' ||
@@ -296,6 +296,7 @@ class OffscreenSessionManager {
       pages: this.engine.getPages(),
       activePageId: this.engine.getActivePageId(),
       boardTheme: this.engine.getBoardTheme(),
+      gridPattern: this.engine.getGridPattern(),
       inkConfig: this.engine.getInkConfig(),
       locked: this.engine.isLocked(),
       aspectRatio: this.lastViewport.aspectRatio,
@@ -609,6 +610,7 @@ class OffscreenSessionManager {
         pages: this.engine.getPages(),
         activePageId: this.engine.getActivePageId(),
         boardTheme: this.engine.getBoardTheme(),
+        gridPattern: this.engine.getGridPattern(),
         inkConfig: this.engine.getInkConfig(),
         locked: this.engine.isLocked(),
       });

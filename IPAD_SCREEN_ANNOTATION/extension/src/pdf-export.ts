@@ -1,7 +1,7 @@
 import {
-  BoardTheme,
   StrokeEngine,
   ViewportRect,
+  drawBoardBackground,
   renderStrokeEngine,
 } from '@inkbridge/shared';
 import { ImageCache } from './image-cache';
@@ -16,28 +16,7 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
   return bytes;
 }
 
-function drawPageBackground(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  dpr: number,
-  theme: BoardTheme
-): void {
-  ctx.fillStyle = theme === 'dark' ? '#0f172a' : '#ffffff';
-  ctx.fillRect(0, 0, width, height);
 
-  if (theme === 'grid') {
-    const step = 24 * dpr;
-    ctx.fillStyle = '#cbd5e1';
-    for (let x = step; x < width; x += step) {
-      for (let y = step; y < height; y += step) {
-        ctx.beginPath();
-        ctx.arc(x, y, 1.2 * dpr, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-}
 
 export function renderSinglePageDataUrl(
   engine: StrokeEngine,
@@ -56,7 +35,7 @@ export function renderSinglePageDataUrl(
   canvas.height = pxHeight;
   const ctx = canvas.getContext('2d')!;
 
-  drawPageBackground(ctx, pxWidth, pxHeight, dpr, engine.getBoardTheme());
+  drawBoardBackground(ctx, { x: 0, y: 0, width: pxWidth, height: pxHeight }, engine.getBoardTheme(), engine.getGridPattern(), dpr);
 
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -2,6 +2,7 @@ import './styles.css';
 import {
   AnnotationMessage,
   BoardTheme,
+  GridPattern,
   CodeLanguage,
   ConnectionStatus,
   StrokeEngine,
@@ -351,8 +352,8 @@ class IpadApp {
           this.canvasView?.setInkConfig(config);
           this.syncToolbarState();
         },
-        onBoardThemeChange: (theme: BoardTheme) => {
-          this.canvasView?.setBoardTheme(theme);
+        onBoardStyleChange: (theme: BoardTheme, grid: GridPattern) => {
+          this.canvasView?.setBoardStyle(theme, grid);
           this.syncToolbarState();
         },
         onDeleteSelected: () => {
@@ -517,6 +518,7 @@ class IpadApp {
       toolState: this.canvasView?.getToolState(),
       inkConfig: this.engine.getInkConfig(),
       boardTheme: this.engine.getBoardTheme(),
+      gridPattern: this.engine.getGridPattern(),
       locked,
       canUndo: this.engine.canUndo(),
       canRedo: this.engine.canRedo(),

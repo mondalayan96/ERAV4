@@ -98,7 +98,8 @@ if (!window.__inkbridgeOverlayMounted) {
               s.items,
               s.pages,
               s.activePageId,
-              s.boardTheme
+              s.boardTheme,
+              s.gridPattern
             );
             this.engine.setAspectRatio(s.aspectRatio);
             this.markDirty();

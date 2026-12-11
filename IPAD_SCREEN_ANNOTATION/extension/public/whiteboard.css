@@ -13,14 +13,8 @@ body {
     sans-serif;
 }
 
-body.theme-white {
+body.theme-light {
   background: #ffffff;
-}
-
-body.theme-grid {
-  background-color: #ffffff;
-  background-image: radial-gradient(#cbd5e1 1.2px, transparent 1.2px);
-  background-size: 24px 24px;
 }
 
 body.theme-dark {

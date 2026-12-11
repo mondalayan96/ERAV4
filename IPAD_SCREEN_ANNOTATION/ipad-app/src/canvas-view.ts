@@ -6,6 +6,7 @@ import {
   BoardTheme,
   DrawTool,
   EraserMode,
+  GridPattern,
   InkConfig,
   ShapeTool,
   StrokeEngine,
@@ -14,6 +15,7 @@ import {
   ViewportRect,
   buildShapePoints,
   computeActiveViewportFrame,
+  drawBoardBackground,
   formatAspectRatioLabel,
   renderStrokeEngine,
   surfacePxToFrameNormalized,
@@ -28,7 +30,6 @@ export interface CanvasToolState {
   eraserRadiusRef: number;
   laserFadeMs: number;
   pencilOnly: boolean;
-  showGrid: boolean;
 }
 
 export interface CanvasViewOptions {
@@ -115,7 +116,6 @@ export class IpadCanvasView {
     eraserRadiusRef: 22,
     laserFadeMs: DEFAULT_LASER_FADE_MS,
     pencilOnly: false,
-    showGrid: true,
   };
 
   private activePointerId: number | null = null;
@@ -220,10 +220,10 @@ export class IpadCanvasView {
     this.markDirty();
   }
 
-  setBoardTheme(theme: BoardTheme): void {
+  setBoardStyle(theme: BoardTheme, grid: GridPattern): void {
     const prev = this.engine.getBoardTheme();
-    this.engine.setBoardTheme(theme);
-    this.onEmit({ type: 'board_theme', theme });
+    this.engine.setBoardStyle(theme, grid);
+    this.onEmit({ type: 'board_style', theme, grid });
 
     // Prevent invisible ink when switching between light and dark chalkboard
     if (theme === 'dark' && prev !== 'dark' && this.toolState.color.toLowerCase() === '#0f172a') {
@@ -820,6 +820,7 @@ export class IpadCanvasView {
     const mirrorActive = this.isMirrorShowing();
     const boardTheme = this.engine.getBoardTheme();
 
+    const gridPattern = this.engine.getGridPattern();
     if (!mirrorActive) {
       ctx.fillStyle = boardTheme === 'dark' ? '#020617' : '#e2e8f0';
       ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
@@ -848,8 +849,8 @@ export class IpadCanvasView {
     ctx.roundRect(f.x, f.y, f.width, f.height, 12);
     ctx.clip();
 
-    if (!mirrorActive && boardTheme === 'grid' && this.toolState.showGrid) {
-      this.drawSubtleDotGrid(ctx, f);
+    if (!mirrorActive) {
+      drawBoardBackground(ctx, f, boardTheme, gridPattern, 1);
     }
 
     renderStrokeEngine(ctx, this.engine, f, now, {
@@ -924,15 +925,5 @@ export class IpadCanvasView {
     }
   }
 
-  private drawSubtleDotGrid(ctx: CanvasRenderingContext2D, f: ViewportRect): void {
-    const spacing = 26;
-    ctx.fillStyle = '#cbd5e1';
-    const startX = f.x + spacing;
-    const startY = f.y + spacing;
-    for (let x = startX; x < f.x + f.width - 8; x += spacing) {
-      for (let y = startY; y < f.y + f.height - 8; y += spacing) {
-        ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
-      }
-    }
-  }
+
 }

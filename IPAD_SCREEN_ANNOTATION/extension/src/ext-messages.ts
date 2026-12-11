@@ -3,6 +3,7 @@ import {
   BoardItem,
   BoardPage,
   BoardTheme,
+  GridPattern,
   ConnectionStatus,
   DEFAULT_INK_CONFIG,
   DEFAULT_PAGE_ID,
@@ -148,6 +149,7 @@ export interface SyncStatePayload {
   pages: BoardPage[];
   activePageId: string;
   boardTheme: BoardTheme;
+  gridPattern: GridPattern;
   inkConfig: InkConfig;
   locked: boolean;
   aspectRatio: number;
@@ -161,7 +163,8 @@ export const EMPTY_SYNC_STATE: SyncStatePayload = {
   items: [],
   pages: [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
   activePageId: DEFAULT_PAGE_ID,
-  boardTheme: 'grid',
+  boardTheme: 'light',
+  gridPattern: 'dots',
   inkConfig: { ...DEFAULT_INK_CONFIG },
   locked: false,
   aspectRatio: 16 / 9,

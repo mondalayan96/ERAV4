@@ -83,7 +83,7 @@ npm run dev:ipad
   - On **Blank Whiteboard**, press `Cmd+V` (or drag & drop) to paste **screenshots/images** onto the board—syncs live to iPad, supports dragging/resizing/deleting, and exports in PNG snapshots.
   - Paste **code** (`Cmd+V` or **`</> Code`** button on Laptop Whiteboard or iPad) to auto-detect language (`Python`, `TypeScript`, `JavaScript`, `C++`, `Java`, `SQL`, `JSON`, `HTML/CSS`, `Bash`), auto-format indentation/keywords, and render syntax-highlighted **Code Cards** you can annotate directly over.
 - **Quick Shapes & Arrows:** Draw crisp **Arrows (`↗`)**, **Lines (`╱`)**, **Boxes (`□`)**, and **Circles (`○`)** alongside freehand ink—all compatible with Precision Eraser and Undo.
-- **Multi-Page Lecture Deck & iPad-Controlled Board Theme:** Add/switch pages (`Page 1/N`, `+ New Page`), move/resize pasted images or code cards on iPad using the **Move (`✋`)** tool, and switch whiteboard themes (`Dot Grid`, `Pure White`, `Dark Chalkboard`) from the iPad `⚙️` menu (auto-adapting black/white ink so strokes stay visible). Clear, Undo, and Theme controls live on the iPad to keep the laptop screen clean.
+- **Multi-Page Lecture Deck & iPad-Controlled Board Theme:** Add/switch pages (`Page 1/N`, `+ New Page`), move/resize pasted images or code cards on iPad using the **Move (`✋`)** tool, and switch whiteboard themes (`Light`, `Dark Chalkboard`) and grid patterns (`Plain`, `Dots`, `Box Grid`, `Horizontal Lines`, `Vertical Lines`) from the iPad `⚙️` menu (dot/line colors adapt automatically to Light vs. Dark) (auto-adapting black/white ink so strokes stay visible). Clear, Undo, and Theme controls live on the iPad to keep the laptop screen clean.
 
 ## iPad Controls & Ink Modes
 

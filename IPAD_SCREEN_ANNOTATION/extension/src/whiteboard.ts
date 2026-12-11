@@ -7,6 +7,7 @@ import {
   StrokeEngine,
   TransportKind,
   ViewportRect,
+  drawBoardBackground,
   formatCode,
   looksLikeCode,
   renderStrokeEngine,
@@ -157,7 +158,8 @@ class WhiteboardPage {
       state.items,
       state.pages,
       state.activePageId,
-      state.boardTheme
+      state.boardTheme,
+      state.gridPattern
     );
     this.syncThemeAndPageUi();
     this.markDirty();
@@ -580,13 +582,13 @@ class WhiteboardPage {
     if (!this.dirty && !animating) return;
     this.dirty = false;
 
-    this.ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
     const frame: ViewportRect = {
       x: 0,
       y: 0,
       width: this.cssWidth,
       height: this.cssHeight,
     };
+    drawBoardBackground(this.ctx, frame, this.engine.getBoardTheme(), this.engine.getGridPattern(), 1);
     renderStrokeEngine(this.ctx, this.engine, frame, now, {
       resolveImage: (item) => this.imageCache.resolve(item, () => this.markDirty()),
       selectedItemId: this.selectedItemId,

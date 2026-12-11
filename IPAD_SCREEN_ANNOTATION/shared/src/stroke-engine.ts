@@ -9,6 +9,7 @@ import {
   DEFAULT_INK_CONFIG,
   DEFAULT_PAGE_ID,
   EraserMode,
+  GridPattern,
   InkConfig,
   LaserCursorState,
   SerializedStroke,
@@ -266,7 +267,8 @@ export class StrokeEngine {
   private pendingErase: { eraseId: string; snapshot: HistorySnapshot; changed: boolean } | null =
     null;
   private inkConfig: InkConfig = { ...DEFAULT_INK_CONFIG };
-  private boardTheme: BoardTheme = 'grid';
+  private boardTheme: BoardTheme = 'light';
+  private gridPattern: GridPattern = 'dots';
   private locked = false;
   private aspectRatio = 16 / 9;
   private laserCursor: LaserCursorState = {
@@ -289,8 +291,13 @@ export class StrokeEngine {
     return this.boardTheme;
   }
 
-  setBoardTheme(theme: BoardTheme): void {
+  getGridPattern(): GridPattern {
+    return this.gridPattern;
+  }
+
+  setBoardStyle(theme: BoardTheme, grid: GridPattern): void {
     this.boardTheme = theme;
+    this.gridPattern = grid;
   }
 
   isLocked(): boolean {
@@ -641,7 +648,8 @@ export class StrokeEngine {
     this.items = [];
     this.pages = [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }];
     this.activePageId = DEFAULT_PAGE_ID;
-    this.boardTheme = 'grid';
+    this.boardTheme = 'light';
+    this.gridPattern = 'dots';
     this.inkConfig = { ...DEFAULT_INK_CONFIG };
     this.locked = false;
     this.activeStrokes.clear();
@@ -657,7 +665,8 @@ export class StrokeEngine {
     items: BoardItem[] = [],
     pages: BoardPage[] = [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
     activePageId = DEFAULT_PAGE_ID,
-    boardTheme: BoardTheme = 'grid'
+    boardTheme: BoardTheme = 'light',
+    gridPattern: GridPattern = 'dots'
   ): void {
     this.strokes = cloneStrokes(
       strokes.map((s) => ({ ...s, pageId: s.pageId || DEFAULT_PAGE_ID }))
@@ -673,6 +682,7 @@ export class StrokeEngine {
     this.pendingErase = null;
     this.inkConfig = { ...inkConfig };
     this.boardTheme = boardTheme;
+    this.gridPattern = gridPattern;
     this.locked = locked;
   }
 
@@ -724,8 +734,8 @@ export class StrokeEngine {
       case 'ink_config':
         this.setInkConfig(msg.config);
         return true;
-      case 'board_theme':
-        this.setBoardTheme(msg.theme);
+      case 'board_style':
+        this.setBoardStyle(msg.theme, msg.grid);
         return true;
       case 'drawing_lock':
         this.setLocked(msg.locked);
@@ -750,7 +760,8 @@ export class StrokeEngine {
           msg.items ?? [],
           msg.pages ?? [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
           msg.activePageId ?? DEFAULT_PAGE_ID,
-          msg.boardTheme ?? 'grid'
+          msg.boardTheme ?? 'light',
+          msg.gridPattern ?? 'dots'
         );
         return true;
       default:
@@ -820,6 +831,62 @@ export class StrokeEngine {
 
     return { pruned, animating };
   }
+}
+
+/**
+ * Draws the board background color and selected grid pattern with theme-aware contrast.
+ */
+export function drawBoardBackground(
+  ctx: Canvas2DContextLike,
+  rect: ViewportRect,
+  theme: BoardTheme,
+  grid: GridPattern,
+  scale = 1
+): void {
+  const isDark = theme === 'dark';
+  ctx.save();
+  ctx.fillStyle = isDark ? '#0f172a' : '#ffffff';
+  ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+
+  if (grid === 'none') {
+    ctx.restore();
+    return;
+  }
+
+  const spacing = Math.max(16, 28 * scale);
+
+  if (grid === 'dots') {
+    ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.38)' : '#cbd5e1';
+    const dotSize = Math.max(1.4, 1.8 * scale);
+    for (let x = rect.x + spacing; x < rect.x + rect.width - 4; x += spacing) {
+      for (let y = rect.y + spacing; y < rect.y + rect.height - 4; y += spacing) {
+        ctx.fillRect(x - dotSize / 2, y - dotSize / 2, dotSize, dotSize);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(148, 163, 184, 0.34)';
+  ctx.lineWidth = Math.max(1, scale);
+  ctx.beginPath();
+
+  if (grid === 'box' || grid === 'vertical') {
+    for (let x = rect.x + spacing; x < rect.x + rect.width - 2; x += spacing) {
+      ctx.moveTo(x, rect.y);
+      ctx.lineTo(x, rect.y + rect.height);
+    }
+  }
+
+  if (grid === 'box' || grid === 'horizontal') {
+    for (let y = rect.y + spacing; y < rect.y + rect.height - 2; y += spacing) {
+      ctx.moveTo(rect.x, y);
+      ctx.lineTo(rect.x + rect.width, y);
+    }
+  }
+
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function renderStrokeEngine(

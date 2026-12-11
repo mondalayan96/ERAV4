@@ -3,6 +3,7 @@ import {
   DrawTool,
   EraserMode,
   FADE_DURATION_OPTIONS_MS,
+  GridPattern,
   LASER_FADE_OPTIONS_MS,
   InkConfig,
   ShapeTool,
@@ -12,7 +13,7 @@ import { CanvasToolState } from './canvas-view';
 export interface ToolbarCallbacks {
   onToolChange: (partial: Partial<CanvasToolState>) => void;
   onInkConfigChange: (config: InkConfig) => void;
-  onBoardThemeChange: (theme: BoardTheme) => void;
+  onBoardStyleChange: (theme: BoardTheme, grid: GridPattern) => void;
   onUndo: () => void;
   onRedo: () => void;
   onClear: () => void;
@@ -50,9 +51,16 @@ const SHAPE_OPTIONS: Array<{ tool: ShapeTool; label: string; icon: string }> = [
 ];
 
 const THEME_OPTIONS: Array<{ theme: BoardTheme; label: string }> = [
-  { theme: 'grid', label: 'Dot Grid' },
-  { theme: 'white', label: 'Pure White' },
-  { theme: 'dark', label: 'Dark Chalkboard' },
+  { theme: 'light', label: '☀️ Light' },
+  { theme: 'dark', label: '🌙 Dark Chalkboard' },
+];
+
+const GRID_OPTIONS: Array<{ grid: GridPattern; label: string }> = [
+  { grid: 'none', label: 'Plain' },
+  { grid: 'dots', label: 'Dots' },
+  { grid: 'box', label: 'Box Grid' },
+  { grid: 'horizontal', label: 'Horizontal Lines' },
+  { grid: 'vertical', label: 'Vertical Lines' },
 ];
 
 type PopoverKind = 'style' | 'shapes' | 'laser' | 'eraser' | 'ink' | 'insert' | 'more' | null;
@@ -62,7 +70,8 @@ export class FloatingToolbar {
   private callbacks: ToolbarCallbacks;
   private toolState: CanvasToolState;
   private inkConfig: InkConfig;
-  private boardTheme: BoardTheme = 'grid';
+  private boardTheme: BoardTheme = 'light';
+  private gridPattern: GridPattern = 'dots';
   private lastShape: ShapeTool = 'arrow';
   private locked = false;
   private canUndo = false;
@@ -94,6 +103,7 @@ export class FloatingToolbar {
     toolState?: CanvasToolState;
     inkConfig?: InkConfig;
     boardTheme?: BoardTheme;
+    gridPattern?: GridPattern;
     locked?: boolean;
     canUndo?: boolean;
     canRedo?: boolean;
@@ -104,6 +114,7 @@ export class FloatingToolbar {
     if (params.toolState) this.toolState = { ...params.toolState };
     if (params.inkConfig) this.inkConfig = { ...params.inkConfig };
     if (params.boardTheme) this.boardTheme = params.boardTheme;
+    if (params.gridPattern) this.gridPattern = params.gridPattern;
     if (params.locked !== undefined) this.locked = params.locked;
     if (params.canUndo !== undefined) this.canUndo = params.canUndo;
     if (params.canRedo !== undefined) this.canRedo = params.canRedo;
@@ -441,7 +452,7 @@ export class FloatingToolbar {
     return `
       <div class="tb-popover">
         <div class="popover-section">
-          <div class="popover-title">Whiteboard Theme (Synced to Laptop)</div>
+          <div class="popover-title">Board Theme (Synced to Laptop)</div>
           <div class="preset-row">
             ${THEME_OPTIONS.map(
               (t) => `
@@ -449,6 +460,19 @@ export class FloatingToolbar {
                 class="chip-btn ${this.boardTheme === t.theme ? 'is-selected' : ''}"
                 data-board-theme="${t.theme}"
               >${t.label}</button>
+            `
+            ).join('')}
+          </div>
+        </div>
+        <div class="popover-section">
+          <div class="popover-title">Grid Pattern</div>
+          <div class="preset-row">
+            ${GRID_OPTIONS.map(
+              (g) => `
+              <button
+                class="chip-btn ${this.gridPattern === g.grid ? 'is-selected' : ''}"
+                data-grid-pattern="${g.grid}"
+              >${g.label}</button>
             `
             ).join('')}
           </div>
@@ -491,7 +515,16 @@ export class FloatingToolbar {
       btn.addEventListener('click', () => {
         const theme = btn.dataset.boardTheme as BoardTheme;
         this.boardTheme = theme;
-        this.callbacks.onBoardThemeChange(theme);
+        this.callbacks.onBoardStyleChange(theme, this.gridPattern);
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-grid-pattern]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const grid = btn.dataset.gridPattern as GridPattern;
+        this.gridPattern = grid;
+        this.callbacks.onBoardStyleChange(this.boardTheme, grid);
         this.render();
       });
     });

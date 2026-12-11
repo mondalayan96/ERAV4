@@ -11,7 +11,9 @@ export type TransportKind = 'none' | 'webrtc' | 'websocket';
 
 export type ShapeTool = 'line' | 'arrow' | 'rect' | 'ellipse';
 
-export type BoardTheme = 'grid' | 'white' | 'dark';
+export type BoardTheme = 'light' | 'dark';
+
+export type GridPattern = 'none' | 'dots' | 'box' | 'horizontal' | 'vertical';
 
 export type DrawTool = 'select' | 'pen' | 'highlighter' | 'laser' | 'eraser' | ShapeTool;
 
@@ -228,8 +230,9 @@ export type AnnotationMessage =
       config: InkConfig;
     }
   | {
-      type: 'board_theme';
+      type: 'board_style';
       theme: BoardTheme;
+      grid: GridPattern;
     }
   | {
       type: 'drawing_lock';
@@ -258,6 +261,7 @@ export type AnnotationMessage =
       pages: BoardPage[];
       activePageId: string;
       boardTheme?: BoardTheme;
+      gridPattern?: GridPattern;
       inkConfig: InkConfig;
       locked: boolean;
     }
