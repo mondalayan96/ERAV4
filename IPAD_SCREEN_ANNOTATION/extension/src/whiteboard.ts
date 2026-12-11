@@ -3,16 +3,19 @@ import {
   BoardCodeItem,
   BoardImageItem,
   CodeLanguage,
+  ConnectionStatus,
   StrokeEngine,
+  TransportKind,
   ViewportRect,
   formatCode,
   looksLikeCode,
   renderStrokeEngine,
 } from '@inkbridge/shared';
 import {
+  DEFAULT_EXTENSION_SETTINGS,
+  PortOutMessage,
   SessionSnapshot,
   SyncStatePayload,
-  ViewUpdateEvent,
 } from './ext-messages';
 import { ImageCache } from './image-cache';
 import { buildMultiPagePdfBlob, renderSinglePageDataUrl } from './pdf-export';
@@ -25,7 +28,7 @@ async function compressImageFile(
   blob: Blob
 ): Promise<{ dataUrl: string; width: number; height: number }> {
   const bitmap = await createImageBitmap(blob);
-  const maxDim = 960;
+  const maxDim = 1280;
   const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * scale));
   const h = Math.max(1, Math.round(bitmap.height * scale));
@@ -38,8 +41,24 @@ async function compressImageFile(
   bitmap.close();
 
   const pngUrl = off.toDataURL('image/png');
-  const dataUrl = pngUrl.length > 90_000 ? off.toDataURL('image/jpeg', 0.78) : pngUrl;
+  const dataUrl = pngUrl.length > 140_000 ? off.toDataURL('image/jpeg', 0.84) : pngUrl;
   return { dataUrl, width: w, height: h };
+}
+
+async function uploadImageToServer(serverHttpUrl: string, dataUrl: string): Promise<string> {
+  try {
+    const base = serverHttpUrl.trim().replace(/\/+$/, '');
+    const res = await fetch(`${base}/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { lanUrl?: string; url?: string };
+    return data.lanUrl || (data.url ? `${base}${data.url}` : dataUrl);
+  } catch {
+    return dataUrl;
+  }
 }
 
 class WhiteboardPage {
@@ -48,6 +67,8 @@ class WhiteboardPage {
   private stage = document.getElementById('wb-stage')!;
   private engine = new StrokeEngine();
   private imageCache = new ImageCache();
+  private port: chrome.runtime.Port | null = null;
+  private serverHttpUrl = DEFAULT_EXTENSION_SETTINGS.serverHttpUrl;
 
   private cssWidth = 1280;
   private cssHeight = 720;
@@ -83,51 +104,74 @@ class WhiteboardPage {
       this.reportViewport();
     });
 
-    // Resync full state whenever tab becomes visible/focused so background page switches never lag
-    window.addEventListener('focus', () => void this.syncStateFromBackground());
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        void this.syncStateFromBackground();
-      }
-    });
-
     this.bindUi();
     this.bindClipboardAndDrop();
     this.bindItemInteractions();
-    this.bindMessages();
     void this.initSession();
     this.scheduleRender();
   }
 
   private async initSession(): Promise<void> {
-    await chrome.runtime.sendMessage({ target: 'background', kind: 'ensure_session' });
-    await this.syncStateFromBackground();
+    const snap = (await chrome.runtime.sendMessage({
+      target: 'background',
+      kind: 'ensure_session',
+    })) as SessionSnapshot | undefined;
+    if (snap) {
+      this.serverHttpUrl = snap.serverHttpUrl;
+      this.applyStatus(snap.roomCode, snap.status, snap.transport);
+    }
+    this.connectDirectPort();
     this.reportViewport();
   }
 
-  private async syncStateFromBackground(): Promise<void> {
-    const res = (await chrome.runtime.sendMessage({
-      target: 'background',
-      kind: 'get_sync_state',
-    })) as { snapshot: SessionSnapshot; state: SyncStatePayload } | undefined;
+  private connectDirectPort(): void {
+    if (this.port) return;
+    const port = chrome.runtime.connect({ name: 'inkbridge-view' });
+    this.port = port;
 
-    if (res) {
-      this.applySnapshot(res.snapshot);
-      this.engine.replaceState(
-        res.state.strokes,
-        res.state.inkConfig,
-        res.state.locked,
-        res.state.items,
-        res.state.pages,
-        res.state.activePageId,
-        res.state.boardTheme
-      );
-      this.syncThemeAndPageUi();
-      this.markDirty();
-    }
+    port.onMessage.addListener((msg: PortOutMessage) => {
+      if (msg.kind === 'sync_state') {
+        this.applySyncState(msg.state);
+      } else if (msg.kind === 'annotation_event') {
+        if (this.engine.applyMessage(msg.msg)) {
+          this.syncThemeAndPageUi();
+          this.markDirty();
+        }
+      } else if (msg.kind === 'status_update') {
+        this.applyStatus(msg.roomCode, msg.status, msg.transport);
+      }
+    });
+
+    port.onDisconnect.addListener(() => {
+      this.port = null;
+      setTimeout(() => this.connectDirectPort(), 500);
+    });
+  }
+
+  private applySyncState(state: SyncStatePayload): void {
+    this.applyStatus(state.roomCode, state.status, state.transport);
+    this.engine.replaceState(
+      state.strokes,
+      state.inkConfig,
+      state.locked,
+      state.items,
+      state.pages,
+      state.activePageId,
+      state.boardTheme
+    );
+    this.syncThemeAndPageUi();
+    this.markDirty();
   }
 
   private emitToIpad(msg: AnnotationMessage): void {
+    if (this.port) {
+      try {
+        this.port.postMessage({ kind: 'send_to_ipad', msg });
+        return;
+      } catch {
+        // Fallback below
+      }
+    }
     void chrome.runtime.sendMessage({
       target: 'background',
       kind: 'send_to_ipad',
@@ -138,11 +182,21 @@ class WhiteboardPage {
   private reportViewport(): void {
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
+    const width = Math.round(rect.width);
+    const height = Math.round(rect.height);
+    if (this.port) {
+      try {
+        this.port.postMessage({ kind: 'viewport_report', width, height });
+        return;
+      } catch {
+        // Fallback below
+      }
+    }
     void chrome.runtime.sendMessage({
       target: 'background',
       kind: 'viewport_report',
-      width: Math.round(rect.width),
-      height: Math.round(rect.height),
+      width,
+      height,
     });
   }
 
@@ -169,7 +223,6 @@ class WhiteboardPage {
       this.deleteSelectedItem();
     });
 
-    // Code modal
     document.getElementById('wb-add-code')?.addEventListener('click', () => {
       this.openCodeModal('');
     });
@@ -342,7 +395,7 @@ class WhiteboardPage {
       this.markDirty();
 
       const now = Date.now();
-      if (now - this.lastDragSyncTs > 40) {
+      if (now - this.lastDragSyncTs > 35) {
         this.lastDragSyncTs = now;
         this.emitToIpad({
           type: 'item_update',
@@ -375,27 +428,35 @@ class WhiteboardPage {
     this.canvas.addEventListener('pointercancel', endDrag);
   }
 
+  private nextCascadeOffset(): { dx: number; dy: number } {
+    const step = this.engine.getActiveItems().length % 5;
+    return { dx: (step - 1) * 0.04, dy: (step - 1) * 0.045 };
+  }
+
   private async insertImageBlob(blob: Blob): Promise<void> {
-    const { dataUrl, width, height } = await compressImageFile(blob);
+    const { dataUrl: compressed, width, height } = await compressImageFile(blob);
+    const imageUrl = await uploadImageToServer(this.serverHttpUrl, compressed);
+
     const aspect = this.cssWidth / Math.max(1, this.cssHeight);
     const imgAspect = width / Math.max(1, height);
 
-    let normW = 0.52;
+    let normW = 0.5;
     let normH = (normW * aspect) / imgAspect;
-    if (normH > 0.72) {
-      normH = 0.72;
+    if (normH > 0.7) {
+      normH = 0.7;
       normW = (normH * imgAspect) / aspect;
     }
 
+    const { dx, dy } = this.nextCascadeOffset();
     const item: BoardImageItem = {
       kind: 'image',
       id: makeId('img'),
       pageId: this.engine.getActivePageId(),
-      x: Math.max(0.04, (1 - normW) / 2),
-      y: Math.max(0.04, (1 - normH) / 2),
+      x: Math.max(0.03, Math.min(0.97 - normW, (1 - normW) / 2 + dx)),
+      y: Math.max(0.03, Math.min(0.97 - normH, (1 - normH) / 2 + dy)),
       width: normW,
       height: normH,
-      dataUrl,
+      dataUrl: imageUrl,
       naturalWidth: width,
       naturalHeight: height,
       createdAt: Date.now(),
@@ -421,12 +482,13 @@ class WhiteboardPage {
       Math.max(0.18, (lines.length * 22 + 52) / Math.max(450, this.cssHeight))
     );
 
+    const { dx, dy } = this.nextCascadeOffset();
     const item: BoardCodeItem = {
       kind: 'code',
       id: makeId('code'),
       pageId: this.engine.getActivePageId(),
-      x: Math.max(0.04, (1 - width) / 2),
-      y: Math.max(0.04, (1 - height) / 2),
+      x: Math.max(0.03, Math.min(0.97 - width, (1 - width) / 2 + dx)),
+      y: Math.max(0.03, Math.min(0.97 - height, (1 - height) / 2 + dy)),
       width,
       height,
       code,
@@ -467,29 +529,17 @@ class WhiteboardPage {
     this.pageLabelEl.textContent = `Page ${idx + 1} / ${pages.length}`;
   }
 
-  private bindMessages(): void {
-    chrome.runtime.onMessage.addListener((message: ViewUpdateEvent) => {
-      if (!message || message.target !== 'view') return false;
-
-      if (message.kind === 'session_snapshot') {
-        this.applySnapshot(message.snapshot);
-      } else if (message.kind === 'annotation_event') {
-        if (this.engine.applyMessage(message.msg)) {
-          this.syncThemeAndPageUi();
-          this.markDirty();
-        }
-      }
-      return false;
-    });
-  }
-
-  private applySnapshot(snapshot: SessionSnapshot): void {
-    this.roomEl.textContent = snapshot.roomCode ? `Room ${snapshot.roomCode}` : 'Room ------';
-    this.statusEl.dataset.state = snapshot.status;
-    if (snapshot.status === 'connected') {
+  private applyStatus(
+    roomCode: string,
+    status: ConnectionStatus,
+    transport: TransportKind
+  ): void {
+    this.roomEl.textContent = roomCode ? `Room ${roomCode}` : 'Room ------';
+    this.statusEl.dataset.state = status;
+    if (status === 'connected') {
       this.statusEl.textContent =
-        snapshot.transport === 'webrtc' ? 'Connected (WebRTC P2P)' : 'Connected (WS Relay)';
-    } else if (snapshot.status === 'reconnecting') {
+        transport === 'webrtc' ? 'Connected (WebRTC P2P)' : 'Connected (WS Relay)';
+    } else if (status === 'reconnecting') {
       this.statusEl.textContent = 'Reconnecting...';
     } else {
       this.statusEl.textContent = 'Waiting for iPad';

@@ -32,6 +32,7 @@ export interface CanvasToolState {
 export interface CanvasViewOptions {
   container: HTMLElement;
   engine: StrokeEngine;
+  getServerHttpUrl: () => string;
   onEmit: (msg: AnnotationMessage) => void;
   onHistoryChange: () => void;
   onSelectionChange?: (itemId: string | null) => void;
@@ -52,7 +53,7 @@ async function compressImageBlob(
   blob: Blob
 ): Promise<{ dataUrl: string; width: number; height: number }> {
   const bitmap = await createImageBitmap(blob);
-  const maxDim = 960;
+  const maxDim = 1280;
   const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * scale));
   const h = Math.max(1, Math.round(bitmap.height * scale));
@@ -65,8 +66,24 @@ async function compressImageBlob(
   bitmap.close();
 
   const pngUrl = off.toDataURL('image/png');
-  const dataUrl = pngUrl.length > 90_000 ? off.toDataURL('image/jpeg', 0.78) : pngUrl;
+  const dataUrl = pngUrl.length > 140_000 ? off.toDataURL('image/jpeg', 0.84) : pngUrl;
   return { dataUrl, width: w, height: h };
+}
+
+async function uploadImageToServer(serverHttpUrl: string, dataUrl: string): Promise<string> {
+  try {
+    const base = serverHttpUrl.trim().replace(/\/+$/, '');
+    const res = await fetch(`${base}/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { lanUrl?: string; url?: string };
+    return data.url ? `${base}${data.url}` : data.lanUrl || dataUrl;
+  } catch {
+    return dataUrl;
+  }
 }
 
 export class IpadCanvasView {
@@ -76,6 +93,7 @@ export class IpadCanvasView {
   private container: HTMLElement;
   private engine: StrokeEngine;
   private imageCache = new ImageCache();
+  private getServerHttpUrl: () => string;
   private onEmit: (msg: AnnotationMessage) => void;
   private onHistoryChange: () => void;
   private onSelectionChange?: (itemId: string | null) => void;
@@ -124,6 +142,7 @@ export class IpadCanvasView {
   constructor(options: CanvasViewOptions) {
     this.container = options.container;
     this.engine = options.engine;
+    this.getServerHttpUrl = options.getServerHttpUrl;
     this.onEmit = options.onEmit;
     this.onHistoryChange = options.onHistoryChange;
     this.onSelectionChange = options.onSelectionChange;
@@ -238,27 +257,34 @@ export class IpadCanvasView {
     return this.mirrorHasStream && this.mirrorVisible;
   }
 
+  private nextCascadeOffset(): { dx: number; dy: number } {
+    const step = this.engine.getActiveItems().length % 5;
+    return { dx: (step - 1) * 0.04, dy: (step - 1) * 0.045 };
+  }
+
   async insertImageBlob(blob: Blob): Promise<void> {
-    const { dataUrl, width, height } = await compressImageBlob(blob);
+    const { dataUrl: compressed, width, height } = await compressImageBlob(blob);
+    const imageUrl = await uploadImageToServer(this.getServerHttpUrl(), compressed);
     const aspect = this.frame.width / Math.max(1, this.frame.height);
     const imgAspect = width / Math.max(1, height);
 
-    let normW = 0.56;
+    let normW = 0.54;
     let normH = (normW * aspect) / imgAspect;
-    if (normH > 0.72) {
-      normH = 0.72;
+    if (normH > 0.7) {
+      normH = 0.7;
       normW = (normH * imgAspect) / aspect;
     }
 
+    const { dx, dy } = this.nextCascadeOffset();
     const item: BoardImageItem = {
       kind: 'image',
       id: makeId('img'),
       pageId: this.engine.getActivePageId(),
-      x: Math.max(0.04, (1 - normW) / 2),
-      y: Math.max(0.04, (1 - normH) / 2),
+      x: Math.max(0.03, Math.min(0.97 - normW, (1 - normW) / 2 + dx)),
+      y: Math.max(0.03, Math.min(0.97 - normH, (1 - normH) / 2 + dy)),
       width: normW,
       height: normH,
-      dataUrl,
+      dataUrl: imageUrl,
       naturalWidth: width,
       naturalHeight: height,
       createdAt: Date.now(),
@@ -286,12 +312,13 @@ export class IpadCanvasView {
       Math.max(0.22, (lines.length * 22 + 52) / Math.max(450, this.frame.height))
     );
 
+    const { dx, dy } = this.nextCascadeOffset();
     const item: BoardCodeItem = {
       kind: 'code',
       id: makeId('code'),
       pageId: this.engine.getActivePageId(),
-      x: Math.max(0.04, (1 - width) / 2),
-      y: Math.max(0.04, (1 - height) / 2),
+      x: Math.max(0.03, Math.min(0.97 - width, (1 - width) / 2 + dx)),
+      y: Math.max(0.03, Math.min(0.97 - height, (1 - height) / 2 + dy)),
       width,
       height,
       code,

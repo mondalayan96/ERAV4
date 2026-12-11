@@ -636,6 +636,20 @@ export class StrokeEngine {
     return true;
   }
 
+  resetToCleanBoard(): void {
+    this.strokes = [];
+    this.items = [];
+    this.pages = [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }];
+    this.activePageId = DEFAULT_PAGE_ID;
+    this.boardTheme = 'grid';
+    this.inkConfig = { ...DEFAULT_INK_CONFIG };
+    this.locked = false;
+    this.activeStrokes.clear();
+    this.undoStack = [];
+    this.redoStack = [];
+    this.pendingErase = null;
+  }
+
   replaceState(
     strokes: SerializedStroke[],
     inkConfig: InkConfig,

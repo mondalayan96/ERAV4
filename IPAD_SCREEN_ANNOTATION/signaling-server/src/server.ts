@@ -32,6 +32,26 @@ interface ClientMeta {
   isAlive: boolean;
 }
 
+interface UploadedImage {
+  mime: string;
+  data: Buffer;
+  createdAt: number;
+}
+
+const uploadedImages = new Map<string, UploadedImage>();
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOADS = 100;
+
+function storeUploadedImage(mime: string, data: Buffer): string {
+  if (uploadedImages.size >= MAX_UPLOADS) {
+    const oldestKey = uploadedImages.keys().next().value;
+    if (oldestKey) uploadedImages.delete(oldestKey);
+  }
+  const id = `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  uploadedImages.set(id, { mime, data, createdAt: Date.now() });
+  return id;
+}
+
 const rooms = new Map<string, Room>();
 const clientMeta = new WeakMap<WebSocket, ClientMeta>();
 
@@ -310,7 +330,7 @@ function serveStaticIpadApp(reqUrl: string, res: http.ServerResponse): boolean {
 
 const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') {
@@ -329,6 +349,90 @@ const server = http.createServer((req, res) => {
         hasBuiltIpadApp: fs.existsSync(IPAD_DIST_DIR),
       })
     );
+    return;
+  }
+
+  if (req.method === 'POST' && url.startsWith('/upload')) {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let aborted = false;
+
+    req.on('data', (chunk: Buffer) => {
+      if (aborted) return;
+      total += chunk.length;
+      if (total > MAX_UPLOAD_BYTES) {
+        aborted = true;
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Image too large (max 5MB)' }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (aborted) return;
+      try {
+        const body = Buffer.concat(chunks);
+        const contentType = (req.headers['content-type'] ?? '').toLowerCase();
+        let mime = 'image/jpeg';
+        let imgBuf: Buffer;
+
+        if (contentType.includes('application/json')) {
+          const parsed = JSON.parse(body.toString('utf8')) as {
+            mime?: string;
+            dataBase64?: string;
+            dataUrl?: string;
+          };
+          if (parsed.dataUrl && parsed.dataUrl.startsWith('data:')) {
+            const match = parsed.dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+            if (!match) throw new Error('Invalid dataUrl');
+            mime = match[1];
+            imgBuf = Buffer.from(match[2], 'base64');
+          } else if (parsed.dataBase64) {
+            mime = parsed.mime || 'image/jpeg';
+            imgBuf = Buffer.from(parsed.dataBase64, 'base64');
+          } else {
+            throw new Error('Missing image payload');
+          }
+        } else {
+          mime = contentType.startsWith('image/') ? contentType : 'image/png';
+          imgBuf = body;
+        }
+
+        const id = storeUploadedImage(mime, imgBuf);
+        const primaryLan = getLanIPv4Addresses()[0] ?? 'localhost';
+        const relUrl = `/uploads/${id}`;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            id,
+            url: relUrl,
+            lanUrl: `http://${primaryLan}:${PORT}${relUrl}`,
+          })
+        );
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: String(err) }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && url.startsWith('/uploads/')) {
+    const id = url.slice('/uploads/'.length).split('?')[0];
+    const item = uploadedImages.get(id);
+    if (!item) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Upload not found' }));
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': item.mime,
+      'Content-Length': String(item.data.length),
+      'Cache-Control': 'public, max-age=3600',
+    });
+    res.end(item.data);
     return;
   }
 

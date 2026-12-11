@@ -1,10 +1,9 @@
 import {
-  ConnectionStatus,
   StrokeEngine,
   ViewportRect,
   renderStrokeEngine,
 } from '@inkbridge/shared';
-import { ContentScriptCommand } from './ext-messages';
+import { PortOutMessage } from './ext-messages';
 import { ImageCache } from './image-cache';
 
 declare global {
@@ -23,9 +22,9 @@ if (!window.__inkbridgeOverlayMounted) {
     private ctx: CanvasRenderingContext2D;
     private engine = new StrokeEngine();
     private imageCache = new ImageCache();
+    private port: chrome.runtime.Port | null = null;
 
-    private enabled = true;
-    private status: ConnectionStatus = 'waiting';
+    private enabled = false;
     private cssWidth = window.innerWidth;
     private cssHeight = window.innerHeight;
     private rafId: number | null = null;
@@ -43,6 +42,7 @@ if (!window.__inkbridgeOverlayMounted) {
         'pointer-events: none',
         'z-index: 2147483646',
         'background: transparent',
+        'display: none',
       ].join(';');
 
       this.shadow = this.host.attachShadow({ mode: 'open' });
@@ -72,67 +72,63 @@ if (!window.__inkbridgeOverlayMounted) {
         this.resizeTimer = window.setTimeout(() => this.reportViewport(), 120);
       });
 
-      this.bindMessages();
-      this.reportViewport();
+      this.connectPort();
       this.scheduleRender();
     }
 
+    private connectPort(): void {
+      try {
+        const port = chrome.runtime.connect({ name: 'inkbridge-content' });
+        this.port = port;
+
+        port.onMessage.addListener((msg: PortOutMessage) => {
+          if (msg.kind === 'overlay_enabled') {
+            this.enabled = msg.enabled;
+            this.host.style.display = this.enabled ? 'block' : 'none';
+            this.markDirty();
+            if (this.enabled) {
+              this.reportViewport();
+            }
+          } else if (msg.kind === 'sync_state') {
+            const s = msg.state;
+            this.engine.replaceState(
+              s.strokes,
+              s.inkConfig,
+              s.locked,
+              s.items,
+              s.pages,
+              s.activePageId,
+              s.boardTheme
+            );
+            this.engine.setAspectRatio(s.aspectRatio);
+            this.markDirty();
+          } else if (msg.kind === 'annotation_event') {
+            if (this.engine.applyMessage(msg.msg)) {
+              this.markDirty();
+            }
+          }
+        });
+
+        port.onDisconnect.addListener(() => {
+          this.port = null;
+          setTimeout(() => this.connectPort(), 1000);
+        });
+      } catch {
+        // Extension context invalidated
+      }
+    }
+
     private reportViewport(): void {
-      chrome.runtime
-        .sendMessage({
-          target: 'background',
+      if (!this.enabled || !this.port) return;
+      try {
+        this.port.postMessage({
           kind: 'viewport_report',
           width: window.innerWidth,
           height: window.innerHeight,
-        })
-        .catch(() => {
-          // Extension worker may be inactive
         });
-    }
-
-    private bindMessages(): void {
-      chrome.runtime.onMessage.addListener((message: ContentScriptCommand) => {
-        if (!message || message.target !== 'content') return false;
-
-        switch (message.kind) {
-          case 'overlay_init': {
-            this.enabled = message.enabled;
-            this.status = message.status;
-            this.engine.replaceState(
-              message.strokes,
-              message.inkConfig,
-              message.locked,
-              message.items,
-              message.pages,
-              message.activePageId,
-              message.boardTheme
-            );
-            this.engine.setAspectRatio(message.aspectRatio);
-            this.host.style.display = this.enabled ? 'block' : 'none';
-            this.markDirty();
-            this.reportViewport();
-            break;
-          }
-          case 'overlay_set_enabled': {
-            this.enabled = message.enabled;
-            this.host.style.display = this.enabled ? 'block' : 'none';
-            this.markDirty();
-            break;
-          }
-          case 'annotation_event': {
-            const changed = this.engine.applyMessage(message.msg);
-            if (changed) {
-              this.markDirty();
-            }
-            break;
-          }
-          case 'status_update': {
-            this.status = message.status;
-            break;
-          }
-        }
-        return false;
-      });
+      } catch {
+        // Ignore
+      }
     }
 
     private resize(): void {

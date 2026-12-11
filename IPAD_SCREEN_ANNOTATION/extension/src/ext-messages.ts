@@ -1,8 +1,8 @@
 import {
   AnnotationMessage,
   BoardItem,
-  BoardTheme,
   BoardPage,
+  BoardTheme,
   ConnectionStatus,
   DEFAULT_INK_CONFIG,
   DEFAULT_PAGE_ID,
@@ -68,7 +68,6 @@ export function buildIpadPairingUrl(
     const wsPort = wsUrl.port || (wsUrl.protocol === 'wss:' ? '443' : '80');
     const sameOrigin = url.hostname === wsUrl.hostname && ipadPort === wsPort;
 
-    // Keep QR code compact when signaling server serves the iPad app on the same host & port
     if (!sameOrigin) {
       url.searchParams.set('ws', wsUrl.toString());
     }
@@ -102,6 +101,7 @@ export type OffscreenCommand =
   | { target: 'offscreen'; kind: 'offscreen_new_room'; serverWsUrl: string }
   | { target: 'offscreen'; kind: 'offscreen_send'; msg: AnnotationMessage }
   | { target: 'offscreen'; kind: 'offscreen_get_state' }
+  | { target: 'offscreen'; kind: 'offscreen_set_tab_overlay'; tabId: number; enabled: boolean }
   | {
       target: 'offscreen';
       kind: 'offscreen_viewport';
@@ -120,38 +120,24 @@ export type OffscreenEvent =
     }
   | {
       target: 'background';
-      kind: 'offscreen_annotation';
-      msg: AnnotationMessage;
-    }
-  | {
-      target: 'background';
       kind: 'offscreen_mirror_in';
       payload: MirrorSignalPayload;
     };
 
+export type PortOutMessage =
+  | { kind: 'sync_state'; state: SyncStatePayload }
+  | { kind: 'annotation_event'; msg: AnnotationMessage }
+  | { kind: 'status_update'; status: ConnectionStatus; transport: TransportKind; roomCode: string }
+  | { kind: 'overlay_enabled'; enabled: boolean };
+
+export type PortInMessage =
+  | { kind: 'send_to_ipad'; msg: AnnotationMessage }
+  | { kind: 'viewport_report'; width: number; height: number }
+  | { kind: 'request_sync' };
+
 export type ViewUpdateEvent =
   | { target: 'view'; kind: 'session_snapshot'; snapshot: SessionSnapshot }
-  | { target: 'view'; kind: 'annotation_event'; msg: AnnotationMessage }
   | { target: 'view'; kind: 'mirror_signal_in'; payload: MirrorSignalPayload };
-
-export type ContentScriptCommand =
-  | {
-      target: 'content';
-      kind: 'overlay_init';
-      enabled: boolean;
-      strokes: SerializedStroke[];
-      items: BoardItem[];
-      pages: BoardPage[];
-      activePageId: string;
-      boardTheme: BoardTheme;
-      inkConfig: InkConfig;
-      locked: boolean;
-      aspectRatio: number;
-      status: ConnectionStatus;
-    }
-  | { target: 'content'; kind: 'overlay_set_enabled'; enabled: boolean }
-  | { target: 'content'; kind: 'annotation_event'; msg: AnnotationMessage }
-  | { target: 'content'; kind: 'status_update'; status: ConnectionStatus };
 
 export interface SyncStatePayload {
   roomCode: string;

@@ -18,6 +18,18 @@ import { FloatingToolbar } from './toolbar';
 const STORAGE_WS_KEY = 'inkbridge_server_ws_url';
 const STORAGE_ROOM_KEY = 'inkbridge_last_room';
 
+function wsToHttpUrl(wsUrl: string): string {
+  try {
+    const u = new URL(wsUrl);
+    u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+    u.pathname = '';
+    u.search = '';
+    return u.toString().replace(/\/+$/, '');
+  } catch {
+    return window.location.origin;
+  }
+}
+
 function defaultServerWsUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.hostname || 'localhost';
@@ -311,6 +323,7 @@ class IpadApp {
     this.canvasView = new IpadCanvasView({
       container: stage,
       engine: this.engine,
+      getServerHttpUrl: () => wsToHttpUrl(this.serverWsUrl),
       onEmit: (msg) => this.rtc.send(msg),
       onHistoryChange: () => this.syncToolbarState(),
       onSelectionChange: () => this.syncToolbarState(),

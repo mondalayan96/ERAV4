@@ -10,6 +10,9 @@ export class ImageCache {
     }
 
     const img = new Image();
+    if (item.dataUrl.startsWith('http://') || item.dataUrl.startsWith('https://')) {
+      img.crossOrigin = 'anonymous';
+    }
     const entry = { dataUrl: item.dataUrl, img, ready: false };
     this.cache.set(item.id, entry);
     img.onload = () => {

@@ -1,7 +1,6 @@
 import { ConnectionStatus } from '@inkbridge/shared';
 import {
   BackgroundRequest,
-  ContentScriptCommand,
   DEFAULT_EXTENSION_SETTINGS,
   EMPTY_SYNC_STATE,
   ExtensionSettings,
@@ -14,21 +13,17 @@ import {
 } from './ext-messages';
 
 const SETTINGS_KEY = 'inkbridge_ext_settings';
-const OVERLAY_KEY = 'inkbridge_overlay_enabled';
 const ROOM_KEY = 'inkbridge_room_code';
 
-let overlayEnabled = true;
+const tabOverlayEnabled = new Map<number, boolean>();
 let settings: ExtensionSettings = { ...DEFAULT_EXTENSION_SETTINGS };
 let latestState: SyncStatePayload = { ...EMPTY_SYNC_STATE };
 let creatingOffscreen: Promise<void> | null = null;
 
 async function loadConfig(): Promise<void> {
-  const stored = await chrome.storage.local.get([SETTINGS_KEY, OVERLAY_KEY, ROOM_KEY]);
+  const stored = await chrome.storage.local.get([SETTINGS_KEY, ROOM_KEY]);
   if (stored[SETTINGS_KEY]) {
     settings = { ...DEFAULT_EXTENSION_SETTINGS, ...stored[SETTINGS_KEY] };
-  }
-  if (typeof stored[OVERLAY_KEY] === 'boolean') {
-    overlayEnabled = stored[OVERLAY_KEY];
   }
   if (typeof stored[ROOM_KEY] === 'string' && !latestState.roomCode) {
     latestState.roomCode = stored[ROOM_KEY];
@@ -98,67 +93,33 @@ async function getActiveTab(): Promise<chrome.tabs.Tab | null> {
   return tabs[0] ?? null;
 }
 
-async function syncContentScriptOnTab(tab: chrome.tabs.Tab | null): Promise<boolean> {
+async function ensureContentInjected(tab: chrome.tabs.Tab | null): Promise<boolean> {
   if (!tab || tab.id === undefined || isRestrictedUrl(tab.url)) {
     return false;
   }
-
-  const state =
-    (await sendToOffscreen<SyncStatePayload>({
-      target: 'offscreen',
-      kind: 'offscreen_get_state',
-    })) ?? latestState;
-
-  const initCmd: ContentScriptCommand = {
-    target: 'content',
-    kind: 'overlay_init',
-    enabled: overlayEnabled,
-    strokes: state.strokes,
-    items: state.items,
-    pages: state.pages,
-    activePageId: state.activePageId,
-    boardTheme: state.boardTheme,
-    inkConfig: state.inkConfig,
-    locked: state.locked,
-    aspectRatio: state.aspectRatio,
-    status: state.status,
-  };
-
   try {
-    await chrome.tabs.sendMessage(tab.id, initCmd);
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['content.js'],
+    });
     return true;
   } catch {
-    try {
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ['content.js'],
-      });
-      await chrome.tabs.sendMessage(tab.id, initCmd);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-}
-
-async function broadcastToActiveContent(cmd: ContentScriptCommand): Promise<void> {
-  const tab = await getActiveTab();
-  if (!tab || tab.id === undefined || isRestrictedUrl(tab.url)) return;
-  try {
-    await chrome.tabs.sendMessage(tab.id, cmd);
-  } catch {
-    // Content script not injected on this tab yet
+    return false;
   }
 }
 
 function broadcastToViews(ev: ViewUpdateEvent): void {
   chrome.runtime.sendMessage(ev).catch(() => {
-    // No popup/whiteboard/mirror open
+    // No popup/mirror open
   });
 }
 
 async function buildSnapshot(): Promise<SessionSnapshot> {
   const tab = await getActiveTab();
+  const tabId = tab?.id;
+  const restricted = isRestrictedUrl(tab?.url);
+  const overlayEnabled = !restricted && tabId !== undefined ? tabOverlayEnabled.get(tabId) === true : false;
+
   return {
     roomCode: latestState.roomCode,
     status: latestState.status,
@@ -168,11 +129,11 @@ async function buildSnapshot(): Promise<SessionSnapshot> {
     ipadAppUrl: settings.ipadAppUrl,
     inkConfig: latestState.inkConfig,
     locked: latestState.locked,
-    restrictedTab: isRestrictedUrl(tab?.url),
+    restrictedTab: restricted,
   };
 }
 
-async function ensureSession(): Promise<SessionSnapshot> {
+async function ensureSession(enableCurrentTabIfUnset = false): Promise<SessionSnapshot> {
   await loadConfig();
   const state = await sendToOffscreen<SyncStatePayload>({
     target: 'offscreen',
@@ -186,13 +147,29 @@ async function ensureSession(): Promise<SessionSnapshot> {
       await chrome.storage.local.set({ [ROOM_KEY]: state.roomCode });
     }
   }
+
   const tab = await getActiveTab();
-  await syncContentScriptOnTab(tab);
+  if (tab && tab.id !== undefined && !isRestrictedUrl(tab.url)) {
+    if (enableCurrentTabIfUnset && !tabOverlayEnabled.has(tab.id)) {
+      tabOverlayEnabled.set(tab.id, true);
+    }
+    const enabled = tabOverlayEnabled.get(tab.id) === true;
+    await sendToOffscreen({
+      target: 'offscreen',
+      kind: 'offscreen_set_tab_overlay',
+      tabId: tab.id,
+      enabled,
+    });
+    if (enabled) {
+      await ensureContentInjected(tab);
+    }
+  }
+
   return buildSnapshot();
 }
 
 async function openOrFocusExtensionTab(file: string): Promise<void> {
-  await ensureSession();
+  await ensureSession(false);
   const targetUrl = chrome.runtime.getURL(file);
   const existing = await chrome.tabs.query({ url: targetUrl });
   if (existing.length > 0 && existing[0].id !== undefined) {
@@ -224,19 +201,38 @@ chrome.runtime.onInstalled.addListener(() => {
   void loadConfig();
 });
 
+chrome.tabs.onRemoved.addListener((tabId) => {
+  tabOverlayEnabled.delete(tabId);
+});
+
+// Per-tab isolation: only sync overlay on tabs where the user explicitly enabled it
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
-  if (!latestState.roomCode) return;
+  if (tabOverlayEnabled.get(tabId) !== true) return;
   try {
     const tab = await chrome.tabs.get(tabId);
-    await syncContentScriptOnTab(tab);
+    if (!isRestrictedUrl(tab.url)) {
+      await sendToOffscreen({
+        target: 'offscreen',
+        kind: 'offscreen_set_tab_overlay',
+        tabId,
+        enabled: true,
+      });
+      await ensureContentInjected(tab);
+    }
   } catch {
     // Ignore closed tab
   }
 });
 
-chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
-  if (changeInfo.status === 'complete' && tab.active && latestState.roomCode) {
-    await syncContentScriptOnTab(tab);
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  if (changeInfo.status === 'complete' && tabOverlayEnabled.get(tabId) === true && !isRestrictedUrl(tab.url)) {
+    await sendToOffscreen({
+      target: 'offscreen',
+      kind: 'offscreen_set_tab_overlay',
+      tabId,
+      enabled: true,
+    });
+    await ensureContentInjected(tab);
   }
 });
 
@@ -253,28 +249,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
     updateBadge(ev.status);
 
-    void broadcastToActiveContent({
-      target: 'content',
-      kind: 'status_update',
-      status: ev.status,
-    });
     void buildSnapshot().then((snapshot) => {
       broadcastToViews({ target: 'view', kind: 'session_snapshot', snapshot });
-    });
-    return false;
-  }
-
-  if (message.kind === 'offscreen_annotation') {
-    const ev = message as OffscreenEvent & { kind: 'offscreen_annotation' };
-    void broadcastToActiveContent({
-      target: 'content',
-      kind: 'annotation_event',
-      msg: ev.msg,
-    });
-    broadcastToViews({
-      target: 'view',
-      kind: 'annotation_event',
-      msg: ev.msg,
     });
     return false;
   }
@@ -293,7 +269,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   void (async () => {
     switch (req.kind) {
       case 'ensure_session': {
-        sendResponse(await ensureSession());
+        sendResponse(await ensureSession(true));
         break;
       }
 
@@ -329,16 +305,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case 'toggle_overlay': {
-        overlayEnabled =
-          typeof req.enabled === 'boolean' ? req.enabled : !overlayEnabled;
-        await chrome.storage.local.set({ [OVERLAY_KEY]: overlayEnabled });
         const tab = await getActiveTab();
-        await syncContentScriptOnTab(tab);
-        await broadcastToActiveContent({
-          target: 'content',
-          kind: 'overlay_set_enabled',
-          enabled: overlayEnabled,
-        });
+        if (tab && tab.id !== undefined && !isRestrictedUrl(tab.url)) {
+          const current = tabOverlayEnabled.get(tab.id) === true;
+          const next = typeof req.enabled === 'boolean' ? req.enabled : !current;
+          tabOverlayEnabled.set(tab.id, next);
+          await sendToOffscreen({
+            target: 'offscreen',
+            kind: 'offscreen_set_tab_overlay',
+            tabId: tab.id,
+            enabled: next,
+          });
+          if (next) {
+            await ensureContentInjected(tab);
+          }
+        }
         sendResponse(await buildSnapshot());
         break;
       }
@@ -370,13 +351,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case 'send_to_ipad': {
-        await loadConfig();
-        await sendToOffscreen({
-          target: 'offscreen',
-          kind: 'offscreen_init',
-          serverWsUrl: httpToWsUrl(settings.serverHttpUrl),
-          roomCode: latestState.roomCode || undefined,
-        });
+        await ensureSession(false);
         await sendToOffscreen({
           target: 'offscreen',
           kind: 'offscreen_send',
@@ -387,20 +362,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case 'get_sync_state': {
-        await loadConfig();
-        const initState = await sendToOffscreen<SyncStatePayload>({
-          target: 'offscreen',
-          kind: 'offscreen_init',
-          serverWsUrl: httpToWsUrl(settings.serverHttpUrl),
-          roomCode: latestState.roomCode || undefined,
-        });
+        await ensureSession(false);
         const state =
-          initState ??
           (await sendToOffscreen<SyncStatePayload>({
             target: 'offscreen',
             kind: 'offscreen_get_state',
-          })) ??
-          latestState;
+          })) ?? latestState;
         latestState = state;
         sendResponse({
           snapshot: await buildSnapshot(),

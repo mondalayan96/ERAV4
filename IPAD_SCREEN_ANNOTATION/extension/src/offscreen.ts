@@ -1,14 +1,7 @@
 import {
   AnnotationMessage,
-  BoardItem,
-  BoardPage,
-  BoardTheme,
   ClientSignalingMessage,
   ConnectionStatus,
-  DEFAULT_INK_CONFIG,
-  DEFAULT_PAGE_ID,
-  InkConfig,
-  SerializedStroke,
   ServerSignalingMessage,
   StrokeEngine,
   TransportKind,
@@ -17,24 +10,14 @@ import {
   MirrorSignalPayload,
   OffscreenCommand,
   OffscreenEvent,
+  PortInMessage,
+  PortOutMessage,
   SyncStatePayload,
 } from './ext-messages';
 
 const RTC_CONFIG: RTCConfiguration = {
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
 };
-
-const BOARD_STATE_KEY = 'inkbridge_board_state_v1';
-
-interface PersistedBoardState {
-  strokes: SerializedStroke[];
-  items: BoardItem[];
-  pages: BoardPage[];
-  activePageId: string;
-  boardTheme: BoardTheme;
-  inkConfig: InkConfig;
-  locked: boolean;
-}
 
 class OffscreenSessionManager {
   private ws: WebSocket | null = null;
@@ -43,8 +26,9 @@ class OffscreenSessionManager {
   private pendingIce: RTCIceCandidateInit[] = [];
 
   private engine = new StrokeEngine();
-  private readyPromise: Promise<void>;
-  private persistTimer: number | null = null;
+  private viewPorts = new Set<chrome.runtime.Port>();
+  private contentPorts = new Map<number, chrome.runtime.Port>();
+  private enabledOverlayTabs = new Set<number>();
 
   private serverWsUrl = '';
   private roomCode = '';
@@ -58,67 +42,107 @@ class OffscreenSessionManager {
   private pendingRoomWaiters: Array<(state: SyncStatePayload) => void> = [];
 
   constructor() {
-    this.readyPromise = this.restoreBoardState();
+    // Ensure old persisted session data from earlier versions never lingers
+    void chrome.storage.local.remove('inkbridge_board_state_v1').catch(() => {});
+
     setInterval(() => {
-      const { pruned } = this.engine.pruneAndNeedsAnimation(Date.now());
-      if (pruned) this.schedulePersist();
+      this.engine.pruneAndNeedsAnimation(Date.now());
     }, 1000);
+
+    this.bindPorts();
   }
 
-  async waitUntilReady(): Promise<void> {
-    await this.readyPromise;
+  private bindPorts(): void {
+    chrome.runtime.onConnect.addListener((port) => {
+      if (port.name === 'inkbridge-view') {
+        this.viewPorts.add(port);
+        this.postToPort(port, { kind: 'sync_state', state: this.getSyncState() });
+
+        port.onMessage.addListener((msg: PortInMessage) => {
+          this.handlePortMessage(msg, port);
+        });
+        port.onDisconnect.addListener(() => {
+          this.viewPorts.delete(port);
+        });
+      } else if (port.name === 'inkbridge-content') {
+        const tabId = port.sender?.tab?.id;
+        if (tabId === undefined) return;
+        this.contentPorts.set(tabId, port);
+        const enabled = this.enabledOverlayTabs.has(tabId);
+        this.postToPort(port, { kind: 'overlay_enabled', enabled });
+        if (enabled) {
+          this.postToPort(port, { kind: 'sync_state', state: this.getSyncState() });
+        }
+
+        port.onMessage.addListener((msg: PortInMessage) => {
+          this.handlePortMessage(msg, port);
+        });
+        port.onDisconnect.addListener(() => {
+          if (this.contentPorts.get(tabId) === port) {
+            this.contentPorts.delete(tabId);
+          }
+        });
+      }
+    });
   }
 
-  private async restoreBoardState(): Promise<void> {
+  private handlePortMessage(msg: PortInMessage, port: chrome.runtime.Port): void {
+    if (!msg) return;
+    if (msg.kind === 'send_to_ipad') {
+      this.sendToIpad(msg.msg, port);
+    } else if (msg.kind === 'viewport_report') {
+      this.setViewport(msg.width, msg.height);
+    } else if (msg.kind === 'request_sync') {
+      this.postToPort(port, { kind: 'sync_state', state: this.getSyncState() });
+    }
+  }
+
+  private postToPort(port: chrome.runtime.Port, msg: PortOutMessage): void {
     try {
-      const stored = await chrome.storage.local.get(BOARD_STATE_KEY);
-      const data = stored[BOARD_STATE_KEY] as PersistedBoardState | undefined;
-      if (data && Array.isArray(data.strokes)) {
-        this.engine.replaceState(
-          data.strokes,
-          data.inkConfig ?? { ...DEFAULT_INK_CONFIG },
-          Boolean(data.locked),
-          Array.isArray(data.items) ? data.items : [],
-          Array.isArray(data.pages) && data.pages.length > 0
-            ? data.pages
-            : [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
-          data.activePageId ?? DEFAULT_PAGE_ID,
-          data.boardTheme ?? 'grid'
-        );
-      }
+      port.postMessage(msg);
     } catch {
-      // Ignore storage read errors
+      // Port disconnected
     }
   }
 
-  private schedulePersist(immediate = false): void {
-    const flush = () => {
-      this.persistTimer = null;
-      const payload: PersistedBoardState = {
-        strokes: this.engine.getCommittedStrokesSnapshot(),
-        items: this.engine.getAllItemsSnapshot(),
-        pages: this.engine.getPages(),
-        activePageId: this.engine.getActivePageId(),
-        boardTheme: this.engine.getBoardTheme(),
-        inkConfig: this.engine.getInkConfig(),
-        locked: this.engine.isLocked(),
-      };
-      void chrome.storage.local.set({ [BOARD_STATE_KEY]: payload }).catch(() => {
-        // Ignore quota errors
-      });
-    };
-
-    if (immediate) {
-      if (this.persistTimer !== null) {
-        clearTimeout(this.persistTimer);
-        this.persistTimer = null;
+  private broadcastAnnotation(msg: AnnotationMessage, exceptPort?: chrome.runtime.Port): void {
+    for (const port of this.viewPorts) {
+      if (port !== exceptPort) {
+        this.postToPort(port, { kind: 'annotation_event', msg });
       }
-      flush();
-      return;
     }
+    for (const [tabId, port] of this.contentPorts.entries()) {
+      if (port !== exceptPort && this.enabledOverlayTabs.has(tabId)) {
+        this.postToPort(port, { kind: 'annotation_event', msg });
+      }
+    }
+  }
 
-    if (this.persistTimer !== null) return;
-    this.persistTimer = window.setTimeout(flush, 200);
+  private broadcastFullSync(): void {
+    const state = this.getSyncState();
+    for (const port of this.viewPorts) {
+      this.postToPort(port, { kind: 'sync_state', state });
+    }
+    for (const [tabId, port] of this.contentPorts.entries()) {
+      if (this.enabledOverlayTabs.has(tabId)) {
+        this.postToPort(port, { kind: 'sync_state', state });
+      }
+    }
+  }
+
+  setTabOverlay(tabId: number, enabled: boolean): void {
+    if (enabled) {
+      this.enabledOverlayTabs.add(tabId);
+    } else {
+      this.enabledOverlayTabs.delete(tabId);
+    }
+    const port = this.contentPorts.get(tabId);
+    if (port) {
+      this.postToPort(port, { kind: 'overlay_enabled', enabled });
+      if (enabled) {
+        this.postToPort(port, { kind: 'sync_state', state: this.getSyncState() });
+      }
+    }
   }
 
   init(serverWsUrl: string, requestedRoomCode?: string): void {
@@ -150,6 +174,8 @@ class OffscreenSessionManager {
     this.ipadPresent = false;
     this.closeRtc();
     this.reconnectAttempt = 0;
+    this.engine.resetToCleanBoard();
+    this.broadcastFullSync();
     this.setStatus('waiting', 'none');
 
     return new Promise((resolve) => {
@@ -202,8 +228,7 @@ class OffscreenSessionManager {
     }
   }
 
-  sendToIpad(msg: AnnotationMessage): void {
-    // Mirror laptop-originated canvas actions in authoritative engine & open views
+  sendToIpad(msg: AnnotationMessage, exceptPort?: chrome.runtime.Port): void {
     if (
       msg.type === 'clear_canvas' ||
       msg.type === 'undo' ||
@@ -219,14 +244,7 @@ class OffscreenSessionManager {
       msg.type === 'page_delete'
     ) {
       this.engine.applyMessage(msg);
-      this.schedulePersist(
-        msg.type === 'item_add' || msg.type === 'clear_canvas' || msg.type === 'item_remove'
-      );
-      this.emitToBackground({
-        target: 'background',
-        kind: 'offscreen_annotation',
-        msg,
-      });
+      this.broadcastAnnotation(msg, exceptPort);
     }
 
     const raw = JSON.stringify(msg);
@@ -583,33 +601,8 @@ class OffscreenSessionManager {
       return;
     }
 
-    const changed = this.engine.applyMessage(msg);
-    if (
-      changed &&
-      (msg.type === 'stroke_end' ||
-        msg.type === 'erase_end' ||
-        msg.type === 'clear_canvas' ||
-        msg.type === 'undo' ||
-        msg.type === 'redo' ||
-        msg.type === 'item_add' ||
-        msg.type === 'item_update' ||
-        msg.type === 'item_remove' ||
-        msg.type === 'page_create' ||
-        msg.type === 'page_select' ||
-        msg.type === 'page_delete' ||
-        msg.type === 'board_theme' ||
-        msg.type === 'ink_config')
-    ) {
-      this.schedulePersist(
-        msg.type === 'item_add' || msg.type === 'clear_canvas' || msg.type === 'stroke_end'
-      );
-    }
-
-    this.emitToBackground({
-      target: 'background',
-      kind: 'offscreen_annotation',
-      msg,
-    });
+    this.engine.applyMessage(msg);
+    this.broadcastAnnotation(msg);
   }
 
   private setStatus(status: ConnectionStatus, transport: TransportKind): void {
@@ -619,6 +612,14 @@ class OffscreenSessionManager {
   }
 
   private emitStatus(): void {
+    for (const port of this.viewPorts) {
+      this.postToPort(port, {
+        kind: 'status_update',
+        status: this.status,
+        transport: this.transport,
+        roomCode: this.roomCode,
+      });
+    }
     this.emitToBackground({
       target: 'background',
       kind: 'offscreen_status',
@@ -640,34 +641,35 @@ const manager = new OffscreenSessionManager();
 chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendResponse) => {
   if (!message || message.target !== 'offscreen') return false;
 
-  void (async () => {
-    await manager.waitUntilReady();
-
-    switch (message.kind) {
-      case 'offscreen_init':
-        manager.init(message.serverWsUrl, message.roomCode);
-        sendResponse(manager.getSyncState());
-        break;
-      case 'offscreen_new_room':
-        sendResponse(await manager.createNewRoom(message.serverWsUrl));
-        break;
-      case 'offscreen_send':
-        manager.sendToIpad(message.msg);
-        sendResponse({ ok: true });
-        break;
-      case 'offscreen_get_state':
-        sendResponse(manager.getSyncState());
-        break;
-      case 'offscreen_viewport':
-        manager.setViewport(message.width, message.height);
-        sendResponse({ ok: true });
-        break;
-      case 'offscreen_mirror_out':
-        manager.sendMirrorSignal(message.payload);
-        sendResponse({ ok: true });
-        break;
-    }
-  })();
-
-  return true;
+  switch (message.kind) {
+    case 'offscreen_init':
+      manager.init(message.serverWsUrl, message.roomCode);
+      sendResponse(manager.getSyncState());
+      return true;
+    case 'offscreen_new_room':
+      void manager.createNewRoom(message.serverWsUrl).then((state) => {
+        sendResponse(state);
+      });
+      return true;
+    case 'offscreen_send':
+      manager.sendToIpad(message.msg);
+      sendResponse({ ok: true });
+      return true;
+    case 'offscreen_get_state':
+      sendResponse(manager.getSyncState());
+      return true;
+    case 'offscreen_set_tab_overlay':
+      manager.setTabOverlay(message.tabId, message.enabled);
+      sendResponse({ ok: true });
+      return true;
+    case 'offscreen_viewport':
+      manager.setViewport(message.width, message.height);
+      sendResponse({ ok: true });
+      return true;
+    case 'offscreen_mirror_out':
+      manager.sendMirrorSignal(message.payload);
+      sendResponse({ ok: true });
+      return true;
+  }
+  return false;
 });
