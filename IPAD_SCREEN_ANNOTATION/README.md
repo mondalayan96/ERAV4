@@ -73,6 +73,20 @@ npm run dev:server
 
 This starts the WebSocket & HTTP server on `http://0.0.0.0:8787` (WebSocket at `/ws`, LAN IP discovery at `/info`).
 
+
+### Optional: Auto-Start Signaling Server on macOS (Zero Terminal)
+To run the signaling server + built iPad app automatically in the background at login:
+
+```bash
+./scripts/install-launchagent-mac.sh
+```
+
+To stop and remove the background service:
+
+```bash
+./scripts/uninstall-launchagent-mac.sh
+```
+
 ### 3. Start the iPad Web App (Dev Mode)
 In terminal 2:
 
