@@ -4,7 +4,3 @@ build/
 .DS_Store
 *.log
 .env
-extension/dist/
-ipad-app/dist/
-signaling-server/dist/
-shared/dist/
