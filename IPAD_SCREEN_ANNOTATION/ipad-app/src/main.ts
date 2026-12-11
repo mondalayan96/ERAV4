@@ -57,6 +57,7 @@ class IpadApp {
   private toastTimer: number | null = null;
   private hasMirrorStream = false;
   private reverseMirrorActive = false;
+  private fullScreenActive = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -279,11 +280,13 @@ class IpadApp {
           <div class="hud-right">
             <button class="hud-btn" id="btn-reverse-mirror" title="Mirror this iPad canvas to Laptop screen">📡 Mirror to Laptop</button>
             <button class="hud-btn is-mirror" id="btn-mirror-toggle" hidden>📺 Laptop Mirror On</button>
+            <button class="hud-btn" id="btn-fullscreen" title="Full Screen Canvas">⛶ Full Screen</button>
             <button class="hud-btn" id="btn-leave">Disconnect</button>
           </div>
         </header>
 
         <main class="canvas-stage" id="canvas-stage">
+          <button class="fs-exit-fab" id="btn-exit-fullscreen" hidden title="Exit Full Screen">⤢ Exit Full Screen</button>
           <div class="lock-banner" id="lock-banner" hidden>
             <span>🔒 Writing Paused — Tap <strong>Paused</strong> below to resume</span>
           </div>
@@ -368,6 +371,9 @@ class IpadApp {
         onDeleteSelected: () => {
           this.canvasView?.deleteSelectedItem();
           this.syncToolbarState();
+        },
+        onToggleFullScreen: () => {
+          void this.toggleFullScreen();
         },
         onUndo: () => {
           if (this.engine.undo()) {
@@ -455,6 +461,14 @@ class IpadApp {
       void this.toggleReverseMirror();
     });
 
+    this.root.querySelector('#btn-fullscreen')?.addEventListener('click', () => {
+      void this.toggleFullScreen();
+    });
+
+    this.root.querySelector('#btn-exit-fullscreen')?.addEventListener('click', () => {
+      void this.toggleFullScreen(false);
+    });
+
     this.root.querySelector('#btn-leave')?.addEventListener('click', () => {
       this.leaveRoom();
     });
@@ -498,6 +512,33 @@ class IpadApp {
       );
       modal.hidden = true;
     });
+  }
+
+  private async toggleFullScreen(force?: boolean): Promise<void> {
+    const next = typeof force === 'boolean' ? force : !this.fullScreenActive;
+    this.fullScreenActive = next;
+    this.canvasView?.setFullScreen(next);
+
+    const shell = this.root.querySelector<HTMLElement>('.workspace-shell');
+    const hud = this.root.querySelector<HTMLElement>('.top-hud');
+    const exitBtn = this.root.querySelector<HTMLButtonElement>('#btn-exit-fullscreen');
+    const hudFsBtn = this.root.querySelector<HTMLButtonElement>('#btn-fullscreen');
+
+    shell?.classList.toggle('is-fullscreen', next);
+    if (hud) hud.hidden = next;
+    if (exitBtn) exitBtn.hidden = !next;
+    if (hudFsBtn) hudFsBtn.textContent = next ? '⤢ Exit Full' : '⛶ Full Screen';
+
+    if (next) {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } else if (document.fullscreenElement && document.exitFullscreen) {
+      await document.exitFullscreen().catch(() => {});
+    }
+
+    this.canvasView?.resize();
+    this.syncToolbarState();
   }
 
   private async toggleReverseMirror(): Promise<void> {
@@ -571,6 +612,7 @@ class IpadApp {
       pageIndex,
       pageCount: pages.length,
       selectedItemId: this.canvasView?.getSelectedItemId() ?? null,
+      fullScreen: this.fullScreenActive,
     });
   }
 

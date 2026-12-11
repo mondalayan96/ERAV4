@@ -760,3 +760,77 @@ body,
   border-color: var(--accent);
   color: #ffffff;
 }
+
+/* ============================================================================
+   Full Screen Mode & Compact App Drawer FAB
+   ============================================================================ */
+
+.top-hud[hidden] {
+  display: none;
+}
+
+.fs-exit-fab {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 12px;
+  z-index: 35;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0.78;
+  transition: opacity 0.15s ease;
+}
+
+.fs-exit-fab:hover,
+.fs-exit-fab:active {
+  opacity: 1;
+}
+
+.floating-toolbar-wrap.is-collapsed {
+  left: auto;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  transform: none;
+}
+
+.tb-drawer-fab {
+  pointer-events: auto;
+  width: 54px;
+  height: 54px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.tb-drawer-fab:active {
+  transform: scale(0.94);
+}
+
+.drawer-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.drawer-badge {
+  position: absolute;
+  bottom: 4px;
+  right: 6px;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--accent);
+}

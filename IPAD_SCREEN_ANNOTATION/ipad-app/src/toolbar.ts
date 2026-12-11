@@ -24,6 +24,7 @@ export interface ToolbarCallbacks {
   onNextPage: () => void;
   onAddPage: () => void;
   onDeleteSelected: () => void;
+  onToggleFullScreen: () => void;
 }
 
 const PRESET_COLORS = [
@@ -81,6 +82,8 @@ export class FloatingToolbar {
   private selectedItemId: string | null = null;
   private activePopover: PopoverKind = null;
   private dockedTop = false;
+  private collapsed = false;
+  private fullScreen = false;
 
   constructor(
     container: HTMLElement,
@@ -110,6 +113,7 @@ export class FloatingToolbar {
     pageIndex?: number;
     pageCount?: number;
     selectedItemId?: string | null;
+    fullScreen?: boolean;
   }): void {
     if (params.toolState) this.toolState = { ...params.toolState };
     if (params.inkConfig) this.inkConfig = { ...params.inkConfig };
@@ -121,6 +125,7 @@ export class FloatingToolbar {
     if (params.pageIndex !== undefined) this.pageIndex = params.pageIndex;
     if (params.pageCount !== undefined) this.pageCount = params.pageCount;
     if (params.selectedItemId !== undefined) this.selectedItemId = params.selectedItemId;
+    if (params.fullScreen !== undefined) this.fullScreen = params.fullScreen;
     this.render();
   }
 
@@ -168,8 +173,36 @@ export class FloatingToolbar {
     );
   }
 
+  private activeToolIcon(): string {
+    switch (this.toolState.tool) {
+      case 'pen': return '✏️';
+      case 'highlighter': return '🖍️';
+      case 'laser': return '🔴';
+      case 'eraser': return '🧽';
+      case 'select': return '✋';
+      case 'arrow': return '↗';
+      case 'line': return '╱';
+      case 'rect': return '□';
+      case 'ellipse': return '○';
+    }
+  }
+
   private render(): void {
-    this.root.className = `floating-toolbar-wrap ${this.dockedTop ? 'dock-top' : 'dock-bottom'}`;
+    this.root.className = `floating-toolbar-wrap ${this.dockedTop ? 'dock-top' : 'dock-bottom'} ${this.collapsed ? 'is-collapsed' : ''}`;
+
+    if (this.collapsed) {
+      this.root.innerHTML = `
+        <button class="tb-drawer-fab" data-action="expand-drawer" title="Open Drawing Toolbar">
+          <span class="drawer-icon">${this.locked ? '🔒' : this.activeToolIcon()}</span>
+          <span class="drawer-badge">▲</span>
+        </button>
+      `;
+      this.root.querySelector('[data-action="expand-drawer"]')?.addEventListener('click', () => {
+        this.collapsed = false;
+        this.render();
+      });
+      return;
+    }
 
     const inkLabel =
       this.inkConfig.mode === 'persistent'
@@ -251,7 +284,9 @@ export class FloatingToolbar {
           <span class="tb-pill-label">${this.locked ? 'Paused' : 'Active'}</span>
         </button>
 
+        <button class="tb-icon-btn ${this.fullScreen ? 'is-active' : ''}" data-action="toggle-fullscreen" title="Full Screen (No Outer Frame)">${this.fullScreen ? '⤢' : '⛶'}</button>
         <button class="tb-icon-btn ${this.activePopover === 'more' ? 'is-active' : ''}" data-action="popover-more" title="Board Theme & Surface Options">⚙️</button>
+        <button class="tb-icon-btn" data-action="collapse-drawer" title="Compact Toolbar into App Drawer">▾</button>
       </div>
     `;
 
@@ -551,6 +586,16 @@ export class FloatingToolbar {
     this.root
       .querySelector('[data-action="popover-more"]')
       ?.addEventListener('click', () => this.togglePopover('more'));
+    this.root
+      .querySelector('[data-action="toggle-fullscreen"]')
+      ?.addEventListener('click', () => this.callbacks.onToggleFullScreen());
+    this.root
+      .querySelector('[data-action="collapse-drawer"]')
+      ?.addEventListener('click', () => {
+        this.activePopover = null;
+        this.collapsed = true;
+        this.render();
+      });
 
     this.root.querySelector('[data-action="delete-selected"]')?.addEventListener('click', () => {
       this.callbacks.onDeleteSelected();

@@ -107,6 +107,7 @@ export class IpadCanvasView {
   private frame: ViewportRect = { x: 20, y: 20, width: 760, height: 427.5 };
   private mirrorHasStream = false;
   private mirrorVisible = true;
+  private fullScreen = false;
   private reverseKeepaliveTimer: number | null = null;
 
   private toolState: CanvasToolState = {
@@ -242,6 +243,15 @@ export class IpadCanvasView {
     }
     this.onEmit({ type: 'drawing_lock', locked });
     this.markDirty();
+  }
+
+  setFullScreen(enabled: boolean): void {
+    this.fullScreen = enabled;
+    this.resize();
+  }
+
+  isFullScreen(): boolean {
+    return this.fullScreen;
   }
 
   setMirrorStream(stream: MediaStream | null): void {
@@ -381,13 +391,17 @@ export class IpadCanvasView {
     this.canvas.style.height = `${height}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const pad = width < 640 ? 12 : 24;
-    this.frame = computeActiveViewportFrame(
-      width,
-      height,
-      this.engine.getAspectRatio(),
-      pad
-    );
+    if (this.fullScreen) {
+      this.frame = { x: 0, y: 0, width, height };
+    } else {
+      const pad = width < 640 ? 12 : 24;
+      this.frame = computeActiveViewportFrame(
+        width,
+        height,
+        this.engine.getAspectRatio(),
+        pad
+      );
+    }
     this.syncMirrorVideoLayout();
     this.markDirty();
   }
@@ -399,6 +413,7 @@ export class IpadCanvasView {
     this.mirrorVideo.style.top = `${this.frame.y}px`;
     this.mirrorVideo.style.width = `${this.frame.width}px`;
     this.mirrorVideo.style.height = `${this.frame.height}px`;
+    this.mirrorVideo.style.borderRadius = this.fullScreen ? '0px' : '12px';
   }
 
   destroy(): void {
@@ -844,91 +859,101 @@ export class IpadCanvasView {
     const boardTheme = this.engine.getBoardTheme();
 
     const gridPattern = this.engine.getGridPattern();
-    if (!mirrorActive) {
-      ctx.fillStyle = boardTheme === 'dark' ? '#020617' : '#e2e8f0';
-      ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
+    if (this.fullScreen) {
+      if (!mirrorActive) {
+        drawBoardBackground(ctx, f, boardTheme, gridPattern, 1);
+      }
+      renderStrokeEngine(ctx, this.engine, f, now, {
+        resolveImage: (item) => this.imageCache.resolve(item, () => this.markDirty()),
+        selectedItemId: this.selectedItemId,
+      });
+    } else {
+      if (!mirrorActive) {
+        ctx.fillStyle = boardTheme === 'dark' ? '#020617' : '#e2e8f0';
+        ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
+        ctx.shadowBlur = 24;
+        ctx.shadowOffsetY = 6;
+        ctx.fillStyle = boardTheme === 'dark' ? '#0f172a' : '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(f.x, f.y, f.width, f.height, 12);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+        ctx.fillRect(0, 0, this.cssWidth, f.y);
+        ctx.fillRect(0, f.y + f.height, this.cssWidth, this.cssHeight - (f.y + f.height));
+        ctx.fillRect(0, f.y, f.x, f.height);
+        ctx.fillRect(f.x + f.width, f.y, this.cssWidth - (f.x + f.width), f.height);
+        ctx.restore();
+      }
 
       ctx.save();
-      ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
-      ctx.shadowBlur = 24;
-      ctx.shadowOffsetY = 6;
-      ctx.fillStyle = boardTheme === 'dark' ? '#0f172a' : '#ffffff';
       ctx.beginPath();
       ctx.roundRect(f.x, f.y, f.width, f.height, 12);
-      ctx.fill();
+      ctx.clip();
+
+      if (!mirrorActive) {
+        drawBoardBackground(ctx, f, boardTheme, gridPattern, 1);
+      }
+
+      renderStrokeEngine(ctx, this.engine, f, now, {
+        resolveImage: (item) => this.imageCache.resolve(item, () => this.markDirty()),
+        selectedItemId: this.selectedItemId,
+      });
       ctx.restore();
-    } else {
+
+      // Active Viewport Frame border + corner markers
       ctx.save();
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
-      ctx.fillRect(0, 0, this.cssWidth, f.y);
-      ctx.fillRect(0, f.y + f.height, this.cssWidth, this.cssHeight - (f.y + f.height));
-      ctx.fillRect(0, f.y, f.x, f.height);
-      ctx.fillRect(f.x + f.width, f.y, this.cssWidth - (f.x + f.width), f.height);
+      ctx.strokeStyle = this.engine.isLocked() ? '#f59e0b' : '#3b82f6';
+      ctx.lineWidth = 1.75;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.roundRect(f.x, f.y, f.width, f.height, 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const tick = 14;
+      ctx.strokeStyle = this.engine.isLocked() ? '#d97706' : '#2563eb';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      const corners: Array<[number, number, number, number]> = [
+        [f.x, f.y, 1, 1],
+        [f.x + f.width, f.y, -1, 1],
+        [f.x, f.y + f.height, 1, -1],
+        [f.x + f.width, f.y + f.height, -1, -1],
+      ];
+      for (const [cx, cy, dx, dy] of corners) {
+        ctx.beginPath();
+        ctx.moveTo(cx + dx * tick, cy);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx, cy + dy * tick);
+        ctx.stroke();
+      }
+
+      const label = `${mirrorActive ? 'Live Mirror' : 'Laptop Frame'} • ${formatAspectRatioLabel(
+        this.engine.getAspectRatio()
+      )}`;
+      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+      const textW = ctx.measureText(label).width;
+      const pillW = textW + 18;
+      const pillH = 22;
+      const pillX = f.x + 12;
+      const pillY = f.y + 10;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 999);
+      ctx.fill();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, pillX + 9, pillY + pillH / 2 + 0.5);
       ctx.restore();
     }
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(f.x, f.y, f.width, f.height, 12);
-    ctx.clip();
-
-    if (!mirrorActive) {
-      drawBoardBackground(ctx, f, boardTheme, gridPattern, 1);
-    }
-
-    renderStrokeEngine(ctx, this.engine, f, now, {
-      resolveImage: (item) => this.imageCache.resolve(item, () => this.markDirty()),
-      selectedItemId: this.selectedItemId,
-    });
-    ctx.restore();
-
-    // Active Viewport Frame border + corner markers
-    ctx.save();
-    ctx.strokeStyle = this.engine.isLocked() ? '#f59e0b' : '#3b82f6';
-    ctx.lineWidth = 1.75;
-    ctx.setLineDash([6, 5]);
-    ctx.beginPath();
-    ctx.roundRect(f.x, f.y, f.width, f.height, 12);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    const tick = 14;
-    ctx.strokeStyle = this.engine.isLocked() ? '#d97706' : '#2563eb';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    const corners: Array<[number, number, number, number]> = [
-      [f.x, f.y, 1, 1],
-      [f.x + f.width, f.y, -1, 1],
-      [f.x, f.y + f.height, 1, -1],
-      [f.x + f.width, f.y + f.height, -1, -1],
-    ];
-    for (const [cx, cy, dx, dy] of corners) {
-      ctx.beginPath();
-      ctx.moveTo(cx + dx * tick, cy);
-      ctx.lineTo(cx, cy);
-      ctx.lineTo(cx, cy + dy * tick);
-      ctx.stroke();
-    }
-
-    const label = `${mirrorActive ? 'Live Mirror' : 'Laptop Frame'} • ${formatAspectRatioLabel(
-      this.engine.getAspectRatio()
-    )}`;
-    ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
-    const textW = ctx.measureText(label).width;
-    const pillW = textW + 18;
-    const pillH = 22;
-    const pillX = f.x + 12;
-    const pillY = f.y + 10;
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.beginPath();
-    ctx.roundRect(pillX, pillY, pillW, pillH, 999);
-    ctx.fill();
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, pillX + 9, pillY + pillH / 2 + 0.5);
-    ctx.restore();
 
     if (this.toolState.tool === 'eraser' && this.eraserPreviewPx.visible) {
       const rPx = Math.max(6, (this.toolState.eraserRadiusRef / 1000) * f.height);
