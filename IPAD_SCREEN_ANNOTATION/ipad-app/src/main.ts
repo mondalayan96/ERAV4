@@ -1,6 +1,7 @@
 import './styles.css';
 import {
   AnnotationMessage,
+  BoardCodeItem,
   BoardTheme,
   GridPattern,
   CodeLanguage,
@@ -58,6 +59,7 @@ class IpadApp {
   private hasMirrorStream = false;
   private reverseMirrorActive = false;
   private fullScreenActive = false;
+  private editingCodeItemId: string | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -297,7 +299,7 @@ class IpadApp {
         <div class="ipad-modal-backdrop" id="ipad-code-modal" hidden>
           <div class="ipad-modal-card">
             <div class="ipad-modal-head">
-              <h3>Insert Formatted Code</h3>
+              <h3 id="ipad-code-modal-title">Insert Formatted Code</h3>
               <button class="hud-btn" id="ipad-code-close">✕</button>
             </div>
             <div class="ipad-modal-controls">
@@ -340,6 +342,7 @@ class IpadApp {
       onEmit: (msg) => this.rtc.send(msg),
       onHistoryChange: () => this.syncToolbarState(),
       onSelectionChange: () => this.syncToolbarState(),
+      onRequestEditCode: (item) => this.openCodeModal(item),
     });
 
     fileInput.addEventListener('change', async () => {
@@ -367,6 +370,10 @@ class IpadApp {
         onBoardStyleChange: (theme: BoardTheme, grid: GridPattern) => {
           this.canvasView?.setBoardStyle(theme, grid);
           this.syncToolbarState();
+        },
+        onEditSelectedCode: () => {
+          const item = this.canvasView?.getSelectedCodeItem();
+          if (item) this.openCodeModal(item);
         },
         onDeleteSelected: () => {
           this.canvasView?.deleteSelectedItem();
@@ -407,13 +414,7 @@ class IpadApp {
           fileInput.click();
         },
         onOpenCodeModal: () => {
-          const modal = this.root.querySelector<HTMLElement>('#ipad-code-modal');
-          const ta = this.root.querySelector<HTMLTextAreaElement>('#ipad-code-textarea');
-          if (modal && ta) {
-            ta.value = '';
-            modal.hidden = false;
-            ta.focus();
-          }
+          this.openCodeModal();
         },
         onPrevPage: () => {
           const pages = this.engine.getPages();
@@ -479,18 +480,46 @@ class IpadApp {
     this.syncToolbarState();
   }
 
+  private openCodeModal(item?: BoardCodeItem): void {
+    const modal = this.root.querySelector<HTMLElement>('#ipad-code-modal');
+    const title = this.root.querySelector<HTMLElement>('#ipad-code-modal-title');
+    const langSel = this.root.querySelector<HTMLSelectElement>('#ipad-code-lang');
+    const themeSel = this.root.querySelector<HTMLSelectElement>('#ipad-code-theme');
+    const textarea = this.root.querySelector<HTMLTextAreaElement>('#ipad-code-textarea');
+    const submitBtn = this.root.querySelector<HTMLButtonElement>('#ipad-code-insert');
+    if (!modal || !textarea || !langSel || !themeSel) return;
+
+    if (item) {
+      this.editingCodeItemId = item.id;
+      if (title) title.textContent = 'Edit Code Card';
+      if (submitBtn) submitBtn.textContent = 'Save Changes';
+      textarea.value = item.code;
+      langSel.value = item.language;
+      themeSel.value = item.theme;
+    } else {
+      this.editingCodeItemId = null;
+      if (title) title.textContent = 'Insert Formatted Code';
+      if (submitBtn) submitBtn.textContent = 'Insert Card';
+      textarea.value = '';
+      langSel.value = 'auto';
+    }
+    modal.hidden = false;
+    textarea.focus();
+  }
+
   private bindCodeModal(): void {
     const modal = this.root.querySelector<HTMLElement>('#ipad-code-modal')!;
     const langSel = this.root.querySelector<HTMLSelectElement>('#ipad-code-lang')!;
     const themeSel = this.root.querySelector<HTMLSelectElement>('#ipad-code-theme')!;
     const textarea = this.root.querySelector<HTMLTextAreaElement>('#ipad-code-textarea')!;
 
-    this.root.querySelector('#ipad-code-close')?.addEventListener('click', () => {
+    const closeModal = () => {
+      this.editingCodeItemId = null;
       modal.hidden = true;
-    });
-    this.root.querySelector('#ipad-code-cancel')?.addEventListener('click', () => {
-      modal.hidden = true;
-    });
+    };
+
+    this.root.querySelector('#ipad-code-close')?.addEventListener('click', closeModal);
+    this.root.querySelector('#ipad-code-cancel')?.addEventListener('click', closeModal);
     this.root.querySelector('#ipad-code-format')?.addEventListener('click', () => {
       const { formatted, language } = formatCode(
         textarea.value,
@@ -505,12 +534,13 @@ class IpadApp {
         langSel.value as CodeLanguage
       );
       if (!formatted) return;
-      this.canvasView?.insertCodeCard(
-        formatted,
-        language,
-        themeSel.value as 'dark' | 'light'
-      );
-      modal.hidden = true;
+      const theme = themeSel.value as 'dark' | 'light';
+      if (this.editingCodeItemId) {
+        this.canvasView?.updateCodeCard(this.editingCodeItemId, formatted, language, theme);
+      } else {
+        this.canvasView?.insertCodeCard(formatted, language, theme);
+      }
+      closeModal();
     });
   }
 
@@ -612,6 +642,7 @@ class IpadApp {
       pageIndex,
       pageCount: pages.length,
       selectedItemId: this.canvasView?.getSelectedItemId() ?? null,
+      selectedItemKind: this.canvasView?.getSelectedItemKind() ?? null,
       fullScreen: this.fullScreenActive,
     });
   }

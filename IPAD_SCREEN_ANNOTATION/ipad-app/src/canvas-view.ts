@@ -39,6 +39,7 @@ export interface CanvasViewOptions {
   onEmit: (msg: AnnotationMessage) => void;
   onHistoryChange: () => void;
   onSelectionChange?: (itemId: string | null) => void;
+  onRequestEditCode?: (item: BoardCodeItem) => void;
 }
 
 function makeId(prefix: string): string {
@@ -100,6 +101,7 @@ export class IpadCanvasView {
   private onEmit: (msg: AnnotationMessage) => void;
   private onHistoryChange: () => void;
   private onSelectionChange?: (itemId: string | null) => void;
+  private onRequestEditCode?: (item: BoardCodeItem) => void;
   private resizeObserver: ResizeObserver;
 
   private cssWidth = 800;
@@ -132,6 +134,7 @@ export class IpadCanvasView {
   private itemDragStartNorm = { x: 0, y: 0 };
   private itemDragStartBounds = { x: 0, y: 0, width: 0, height: 0 };
   private lastItemSyncTs = 0;
+  private lastCodeTap = { id: '', ts: 0 };
 
   private activeEraseId: string | null = null;
   private pendingErasePoints: Array<{ x: number; y: number }> = [];
@@ -151,6 +154,7 @@ export class IpadCanvasView {
     this.onEmit = options.onEmit;
     this.onHistoryChange = options.onHistoryChange;
     this.onSelectionChange = options.onSelectionChange;
+    this.onRequestEditCode = options.onRequestEditCode;
 
     this.mirrorVideo = document.createElement('video');
     this.mirrorVideo.className = 'mirror-video';
@@ -183,6 +187,18 @@ export class IpadCanvasView {
 
   getSelectedItemId(): string | null {
     return this.selectedItemId;
+  }
+
+  getSelectedItemKind(): 'image' | 'code' | null {
+    if (!this.selectedItemId) return null;
+    const item = this.engine.getActiveItems().find((it) => it.id === this.selectedItemId);
+    return item ? item.kind : null;
+  }
+
+  getSelectedCodeItem(): BoardCodeItem | null {
+    if (!this.selectedItemId) return null;
+    const item = this.engine.getActiveItems().find((it) => it.id === this.selectedItemId);
+    return item?.kind === 'code' ? item : null;
   }
 
   clearSelectedItem(): void {
@@ -334,11 +350,7 @@ export class IpadCanvasView {
     this.markDirty();
   }
 
-  insertCodeCard(
-    code: string,
-    language: BoardCodeItem['language'],
-    theme: 'dark' | 'light'
-  ): void {
+  private computeCodeCardSize(code: string): { width: number; height: number } {
     const lines = code.split('\n');
     const maxLen = Math.max(...lines.map((l) => l.length), 24);
     const width = Math.min(0.8, Math.max(0.36, (maxLen * 9 + 70) / Math.max(600, this.frame.width)));
@@ -346,6 +358,15 @@ export class IpadCanvasView {
       0.8,
       Math.max(0.22, (lines.length * 22 + 52) / Math.max(450, this.frame.height))
     );
+    return { width, height };
+  }
+
+  insertCodeCard(
+    code: string,
+    language: BoardCodeItem['language'],
+    theme: 'dark' | 'light'
+  ): void {
+    const { width, height } = this.computeCodeCardSize(code);
 
     const { dx, dy } = this.nextCascadeOffset();
     const item: BoardCodeItem = {
@@ -370,6 +391,39 @@ export class IpadCanvasView {
     this.onSelectionChange?.(item.id);
     this.onHistoryChange();
     this.markDirty();
+  }
+
+  updateCodeCard(
+    itemId: string,
+    code: string,
+    language: BoardCodeItem['language'],
+    theme: 'dark' | 'light'
+  ): boolean {
+    const existing = this.engine.getActiveItems().find((it) => it.id === itemId);
+    if (!existing || existing.kind !== 'code') return false;
+
+    const suggested = this.computeCodeCardSize(code);
+    const width = Math.min(0.97 - existing.x, Math.max(existing.width, suggested.width));
+    const height = Math.min(0.97 - existing.y, suggested.height);
+
+    if (this.engine.editCodeItem(itemId, code, language, theme, width, height)) {
+      this.onEmit({
+        type: 'item_edit_code',
+        itemId,
+        code,
+        language,
+        theme,
+        width,
+        height,
+      });
+      this.selectedItemId = itemId;
+      this.toolState.tool = 'select';
+      this.onSelectionChange?.(itemId);
+      this.onHistoryChange();
+      this.markDirty();
+      return true;
+    }
+    return false;
   }
 
   markDirty(): void {
@@ -518,6 +572,27 @@ export class IpadCanvasView {
       const hit = this.engine.hitTestItem(norm.x, norm.y);
       this.selectedItemId = hit ? hit.id : null;
       this.onSelectionChange?.(this.selectedItemId);
+
+      if (hit?.kind === 'code') {
+        const now = Date.now();
+        if (this.lastCodeTap.id === hit.id && now - this.lastCodeTap.ts < 380) {
+          this.lastCodeTap = { id: '', ts: 0 };
+          this.itemDragMode = null;
+          this.activePointerId = null;
+          try {
+            this.canvas.releasePointerCapture(e.pointerId);
+          } catch {
+            // Ignore
+          }
+          this.markDirty();
+          this.onRequestEditCode?.(hit);
+          return;
+        }
+        this.lastCodeTap = { id: hit.id, ts: now };
+      } else {
+        this.lastCodeTap = { id: '', ts: 0 };
+      }
+
       if (hit) {
         this.itemDragMode = 'move';
         this.itemDragStartNorm = { x: norm.x, y: norm.y };

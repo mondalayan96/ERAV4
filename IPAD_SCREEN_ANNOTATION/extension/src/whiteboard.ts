@@ -86,12 +86,16 @@ class WhiteboardPage {
   private statusEl = document.getElementById('wb-status')!;
   private pageLabelEl = document.getElementById('wb-page-label')!;
   private deleteItemBtn = document.getElementById('wb-delete-item') as HTMLButtonElement;
+  private editCodeBtn = document.getElementById('wb-edit-code') as HTMLButtonElement;
   private fileInput = document.getElementById('wb-file-input') as HTMLInputElement;
 
   private codeModal = document.getElementById('code-modal')!;
+  private codeModalTitle = document.getElementById('code-modal-title')!;
   private codeLangSelect = document.getElementById('code-lang') as HTMLSelectElement;
   private codeThemeSelect = document.getElementById('code-theme') as HTMLSelectElement;
   private codeTextarea = document.getElementById('code-input') as HTMLTextAreaElement;
+  private codeSubmitBtn = document.getElementById('code-insert') as HTMLButtonElement;
+  private editingCodeItemId: string | null = null;
 
   constructor() {
     this.canvas = document.getElementById('wb-canvas') as HTMLCanvasElement;
@@ -225,14 +229,18 @@ class WhiteboardPage {
       this.deleteSelectedItem();
     });
 
+    this.editCodeBtn.addEventListener('click', () => {
+      this.openSelectedCodeForEdit();
+    });
+
     document.getElementById('wb-add-code')?.addEventListener('click', () => {
       this.openCodeModal('');
     });
     document.getElementById('code-close')?.addEventListener('click', () => {
-      this.codeModal.hidden = true;
+      this.closeCodeModal();
     });
     document.getElementById('code-cancel')?.addEventListener('click', () => {
-      this.codeModal.hidden = true;
+      this.closeCodeModal();
     });
     document.getElementById('code-format-btn')?.addEventListener('click', () => {
       const { formatted, language } = formatCode(
@@ -242,14 +250,19 @@ class WhiteboardPage {
       this.codeTextarea.value = formatted;
       this.codeLangSelect.value = language;
     });
-    document.getElementById('code-insert')?.addEventListener('click', () => {
+    this.codeSubmitBtn.addEventListener('click', () => {
       const { formatted, language } = formatCode(
         this.codeTextarea.value,
         this.codeLangSelect.value as CodeLanguage
       );
       if (!formatted) return;
-      this.insertCodeCard(formatted, language, this.codeThemeSelect.value as 'dark' | 'light');
-      this.codeModal.hidden = true;
+      const theme = this.codeThemeSelect.value as 'dark' | 'light';
+      if (this.editingCodeItemId) {
+        this.updateCodeCard(this.editingCodeItemId, formatted, language, theme);
+      } else {
+        this.insertCodeCard(formatted, language, theme);
+      }
+      this.closeCodeModal();
     });
 
     window.addEventListener('keydown', (e) => {
@@ -265,7 +278,15 @@ class WhiteboardPage {
     });
   }
 
+  private closeCodeModal(): void {
+    this.editingCodeItemId = null;
+    this.codeModal.hidden = true;
+  }
+
   private openCodeModal(initialText: string): void {
+    this.editingCodeItemId = null;
+    this.codeModalTitle.textContent = 'Insert Auto-Formatted Code Card';
+    this.codeSubmitBtn.textContent = 'Insert onto Board';
     this.codeModal.hidden = false;
     if (initialText) {
       const { formatted, language } = formatCode(initialText, 'auto');
@@ -276,6 +297,25 @@ class WhiteboardPage {
       this.codeLangSelect.value = 'auto';
     }
     this.codeTextarea.focus();
+  }
+
+  private openCodeModalForItem(item: BoardCodeItem): void {
+    this.editingCodeItemId = item.id;
+    this.codeModalTitle.textContent = 'Edit Code Card';
+    this.codeSubmitBtn.textContent = 'Save Changes';
+    this.codeTextarea.value = item.code;
+    this.codeLangSelect.value = item.language;
+    this.codeThemeSelect.value = item.theme;
+    this.codeModal.hidden = false;
+    this.codeTextarea.focus();
+  }
+
+  private openSelectedCodeForEdit(): void {
+    if (!this.selectedItemId) return;
+    const item = this.engine.getActiveItems().find((it) => it.id === this.selectedItemId);
+    if (item?.kind === 'code') {
+      this.openCodeModalForItem(item);
+    }
   }
 
   private bindClipboardAndDrop(): void {
@@ -428,6 +468,18 @@ class WhiteboardPage {
 
     this.canvas.addEventListener('pointerup', endDrag);
     this.canvas.addEventListener('pointercancel', endDrag);
+    this.canvas.addEventListener('dblclick', (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
+      const ny = (e.clientY - rect.top) / Math.max(1, rect.height);
+      const hit = this.engine.hitTestItem(nx, ny);
+      if (hit?.kind === 'code') {
+        this.selectedItemId = hit.id;
+        this.updateSelectionUi();
+        this.markDirty();
+        this.openCodeModalForItem(hit);
+      }
+    });
   }
 
   private nextCascadeOffset(): { dx: number; dy: number } {
@@ -471,11 +523,7 @@ class WhiteboardPage {
     this.emitToIpad({ type: 'item_add', item });
   }
 
-  private insertCodeCard(
-    code: string,
-    language: BoardCodeItem['language'],
-    theme: 'dark' | 'light'
-  ): void {
+  private computeCodeCardSize(code: string): { width: number; height: number } {
     const lines = code.split('\n');
     const maxLen = Math.max(...lines.map((l) => l.length), 24);
     const width = Math.min(0.74, Math.max(0.32, (maxLen * 9 + 70) / Math.max(600, this.cssWidth)));
@@ -483,6 +531,15 @@ class WhiteboardPage {
       0.78,
       Math.max(0.18, (lines.length * 22 + 52) / Math.max(450, this.cssHeight))
     );
+    return { width, height };
+  }
+
+  private insertCodeCard(
+    code: string,
+    language: BoardCodeItem['language'],
+    theme: 'dark' | 'light'
+  ): void {
+    const { width, height } = this.computeCodeCardSize(code);
 
     const { dx, dy } = this.nextCascadeOffset();
     const item: BoardCodeItem = {
@@ -507,6 +564,35 @@ class WhiteboardPage {
     this.emitToIpad({ type: 'item_add', item });
   }
 
+  private updateCodeCard(
+    itemId: string,
+    code: string,
+    language: BoardCodeItem['language'],
+    theme: 'dark' | 'light'
+  ): void {
+    const existing = this.engine.getActiveItems().find((it) => it.id === itemId);
+    if (!existing || existing.kind !== 'code') return;
+
+    const suggested = this.computeCodeCardSize(code);
+    const width = Math.min(0.97 - existing.x, Math.max(existing.width, suggested.width));
+    const height = Math.min(0.97 - existing.y, suggested.height);
+
+    if (this.engine.editCodeItem(itemId, code, language, theme, width, height)) {
+      this.selectedItemId = itemId;
+      this.updateSelectionUi();
+      this.markDirty();
+      this.emitToIpad({
+        type: 'item_edit_code',
+        itemId,
+        code,
+        language,
+        theme,
+        width,
+        height,
+      });
+    }
+  }
+
   private deleteSelectedItem(): void {
     if (!this.selectedItemId) return;
     const id = this.selectedItemId;
@@ -518,7 +604,11 @@ class WhiteboardPage {
   }
 
   private updateSelectionUi(): void {
-    this.deleteItemBtn.hidden = !this.selectedItemId;
+    const selected = this.selectedItemId
+      ? this.engine.getActiveItems().find((it) => it.id === this.selectedItemId)
+      : undefined;
+    this.deleteItemBtn.hidden = !selected;
+    this.editCodeBtn.hidden = selected?.kind !== 'code';
   }
 
   private syncThemeAndPageUi(): void {

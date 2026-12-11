@@ -263,6 +263,7 @@ class OffscreenSessionManager {
       msg.type === 'drawing_lock' ||
       msg.type === 'item_add' ||
       msg.type === 'item_update' ||
+      msg.type === 'item_edit_code' ||
       msg.type === 'item_remove' ||
       msg.type === 'page_create' ||
       msg.type === 'page_select' ||

@@ -1,4 +1,4 @@
-import { CodeTokenKind, tokenizeCodeLine } from './code-formatter.js';
+import { CodeTokenKind, ResolvedCodeLanguage, tokenizeCodeLine } from './code-formatter.js';
 import {
   AnnotationMessage,
   BoardCodeItem,
@@ -453,6 +453,29 @@ export class StrokeEngine {
     return true;
   }
 
+  editCodeItem(
+    itemId: string,
+    code: string,
+    language: ResolvedCodeLanguage,
+    theme: 'dark' | 'light',
+    width?: number,
+    height?: number
+  ): boolean {
+    const idx = this.items.findIndex((it) => it.id === itemId && it.kind === 'code');
+    if (idx === -1) return false;
+    const prev = this.items[idx] as BoardCodeItem;
+    this.pushUndoSnapshot(this.captureSnapshot());
+    this.items[idx] = {
+      ...prev,
+      code,
+      language,
+      theme,
+      width: width ?? prev.width,
+      height: height ?? prev.height,
+    };
+    return true;
+  }
+
   removeItem(itemId: string): boolean {
     const exists = this.items.some((it) => it.id === itemId);
     if (!exists) return false;
@@ -722,6 +745,15 @@ export class StrokeEngine {
         return true;
       case 'item_update':
         return this.updateItemBounds(msg.itemId, msg.x, msg.y, msg.width, msg.height);
+      case 'item_edit_code':
+        return this.editCodeItem(
+          msg.itemId,
+          msg.code,
+          msg.language,
+          msg.theme,
+          msg.width,
+          msg.height
+        );
       case 'item_remove':
         return this.removeItem(msg.itemId);
       case 'page_create':

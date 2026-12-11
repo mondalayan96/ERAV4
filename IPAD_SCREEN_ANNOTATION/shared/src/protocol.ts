@@ -210,6 +210,15 @@ export type AnnotationMessage =
       height: number;
     }
   | {
+      type: 'item_edit_code';
+      itemId: string;
+      code: string;
+      language: Exclude<CodeLanguage, 'auto'>;
+      theme: 'dark' | 'light';
+      width?: number;
+      height?: number;
+    }
+  | {
       type: 'item_remove';
       itemId: string;
     }

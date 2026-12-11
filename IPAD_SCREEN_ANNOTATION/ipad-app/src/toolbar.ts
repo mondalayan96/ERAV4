@@ -23,6 +23,7 @@ export interface ToolbarCallbacks {
   onPrevPage: () => void;
   onNextPage: () => void;
   onAddPage: () => void;
+  onEditSelectedCode: () => void;
   onDeleteSelected: () => void;
   onToggleFullScreen: () => void;
 }
@@ -80,6 +81,7 @@ export class FloatingToolbar {
   private pageIndex = 0;
   private pageCount = 1;
   private selectedItemId: string | null = null;
+  private selectedItemKind: 'image' | 'code' | null = null;
   private activePopover: PopoverKind = null;
   private dockedTop = false;
   private collapsed = false;
@@ -113,6 +115,7 @@ export class FloatingToolbar {
     pageIndex?: number;
     pageCount?: number;
     selectedItemId?: string | null;
+    selectedItemKind?: 'image' | 'code' | null;
     fullScreen?: boolean;
   }): void {
     if (params.toolState) this.toolState = { ...params.toolState };
@@ -125,6 +128,7 @@ export class FloatingToolbar {
     if (params.pageIndex !== undefined) this.pageIndex = params.pageIndex;
     if (params.pageCount !== undefined) this.pageCount = params.pageCount;
     if (params.selectedItemId !== undefined) this.selectedItemId = params.selectedItemId;
+    if (params.selectedItemKind !== undefined) this.selectedItemKind = params.selectedItemKind;
     if (params.fullScreen !== undefined) this.fullScreen = params.fullScreen;
     this.render();
   }
@@ -223,9 +227,16 @@ export class FloatingToolbar {
       <div class="selection-pill">
         <span>${
           this.selectedItemId
-            ? 'Drag card to move • Drag blue corner to resize'
+            ? this.selectedItemKind === 'code'
+              ? 'Drag to move • Blue corner to resize • Double-tap or Edit Code'
+              : 'Drag card to move • Drag blue corner to resize'
             : 'Tap an image or code card to move or resize'
         }</span>
+        ${
+          this.selectedItemId && this.selectedItemKind === 'code'
+            ? '<button class="chip-btn" data-action="edit-selected-code">✏️ Edit Code</button>'
+            : ''
+        }
         ${
           this.selectedItemId
             ? '<button class="chip-btn danger" data-action="delete-selected">🗑️ Delete</button>'
@@ -597,6 +608,9 @@ export class FloatingToolbar {
         this.render();
       });
 
+    this.root.querySelector('[data-action="edit-selected-code"]')?.addEventListener('click', () => {
+      this.callbacks.onEditSelectedCode();
+    });
     this.root.querySelector('[data-action="delete-selected"]')?.addEventListener('click', () => {
       this.callbacks.onDeleteSelected();
     });
