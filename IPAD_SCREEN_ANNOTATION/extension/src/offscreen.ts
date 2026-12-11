@@ -42,9 +42,6 @@ class OffscreenSessionManager {
   private pendingRoomWaiters: Array<(state: SyncStatePayload) => void> = [];
 
   constructor() {
-    // Ensure old persisted session data from earlier versions never lingers
-    void chrome.storage.local.remove('inkbridge_board_state_v1').catch(() => {});
-
     setInterval(() => {
       this.engine.pruneAndNeedsAnimation(Date.now());
     }, 1000);
@@ -145,7 +142,7 @@ class OffscreenSessionManager {
     }
   }
 
-  init(serverWsUrl: string, requestedRoomCode?: string): void {
+  init(serverWsUrl: string, requestedRoomCode?: string): Promise<SyncStatePayload> {
     const urlChanged = this.serverWsUrl !== serverWsUrl;
     if (
       !urlChanged &&
@@ -154,15 +151,33 @@ class OffscreenSessionManager {
       (!requestedRoomCode || requestedRoomCode === this.roomCode)
     ) {
       this.emitStatus();
-      return;
+      if (this.roomCode) {
+        return Promise.resolve(this.getSyncState());
+      }
+    } else {
+      this.serverWsUrl = serverWsUrl;
+      if (requestedRoomCode) {
+        this.roomCode = requestedRoomCode;
+      }
+      this.reconnectAttempt = 0;
+      this.openSocket();
     }
 
-    this.serverWsUrl = serverWsUrl;
-    if (requestedRoomCode) {
-      this.roomCode = requestedRoomCode;
+    if (this.roomCode) {
+      return Promise.resolve(this.getSyncState());
     }
-    this.reconnectAttempt = 0;
-    this.openSocket();
+
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => {
+        this.pendingRoomWaiters = this.pendingRoomWaiters.filter((fn) => fn !== onReady);
+        resolve(this.getSyncState());
+      }, 2500);
+      const onReady = (state: SyncStatePayload) => {
+        window.clearTimeout(timer);
+        resolve(state);
+      };
+      this.pendingRoomWaiters.push(onReady);
+    });
   }
 
   createNewRoom(serverWsUrl: string): Promise<SyncStatePayload> {
@@ -643,8 +658,9 @@ chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendRe
 
   switch (message.kind) {
     case 'offscreen_init':
-      manager.init(message.serverWsUrl, message.roomCode);
-      sendResponse(manager.getSyncState());
+      void manager.init(message.serverWsUrl, message.roomCode).then((state) => {
+        sendResponse(state);
+      });
       return true;
     case 'offscreen_new_room':
       void manager.createNewRoom(message.serverWsUrl).then((state) => {

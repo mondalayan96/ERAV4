@@ -21,6 +21,7 @@ let latestState: SyncStatePayload = { ...EMPTY_SYNC_STATE };
 let creatingOffscreen: Promise<void> | null = null;
 
 async function loadConfig(): Promise<void> {
+  void chrome.storage.local.remove('inkbridge_board_state_v1').catch(() => {});
   const stored = await chrome.storage.local.get([SETTINGS_KEY, ROOM_KEY]);
   if (stored[SETTINGS_KEY]) {
     settings = { ...DEFAULT_EXTENSION_SETTINGS, ...stored[SETTINGS_KEY] };
@@ -81,11 +82,14 @@ async function ensureOffscreenDocument(): Promise<void> {
 
 async function sendToOffscreen<T = SyncStatePayload>(cmd: OffscreenCommand): Promise<T | null> {
   await ensureOffscreenDocument();
-  try {
-    return (await chrome.runtime.sendMessage(cmd)) as T;
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return (await chrome.runtime.sendMessage(cmd)) as T;
+    } catch {
+      await new Promise((r) => setTimeout(r, 100));
+    }
   }
+  return null;
 }
 
 async function getActiveTab(): Promise<chrome.tabs.Tab | null> {
