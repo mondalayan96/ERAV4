@@ -126,12 +126,13 @@ class PopupController {
       this.snapshot.serverHttpUrl
     );
     this.pairHintEl.textContent = this.isLocalhostUrl(this.snapshot.ipadAppUrl)
-      ? 'Tip: Start server & click Auto-Detect LAN IP for iPad QR'
+      ? 'Tip: Click Auto-Detect LAN IP below for iPad QR'
       : 'Scan QR on iPad Camera to pair instantly';
 
     void QRCode.toCanvas(this.qrCanvas, pairingUrl, {
-      width: 168,
-      margin: 1,
+      width: 138,
+      margin: 2,
+      errorCorrectionLevel: 'M',
       color: {
         dark: '#0f172a',
         light: '#ffffff',
@@ -172,11 +173,19 @@ class PopupController {
     });
 
     document.getElementById('btn-new-room')?.addEventListener('click', async () => {
-      const snap = (await chrome.runtime.sendMessage({
-        target: 'background',
-        kind: 'new_room',
-      })) as SessionSnapshot;
-      if (snap) this.applySnapshot(snap);
+      const btn = document.getElementById('btn-new-room') as HTMLButtonElement;
+      btn.textContent = 'Creating...';
+      btn.disabled = true;
+      try {
+        const snap = (await chrome.runtime.sendMessage({
+          target: 'background',
+          kind: 'new_room',
+        })) as SessionSnapshot;
+        if (snap) this.applySnapshot(snap);
+      } finally {
+        btn.textContent = 'New Room';
+        btn.disabled = false;
+      }
     });
 
     this.overlayBtn.addEventListener('click', async () => {
@@ -191,6 +200,13 @@ class PopupController {
       await chrome.runtime.sendMessage({
         target: 'background',
         kind: 'open_whiteboard',
+      });
+    });
+
+    document.getElementById('btn-mirror')?.addEventListener('click', async () => {
+      await chrome.runtime.sendMessage({
+        target: 'background',
+        kind: 'open_mirror',
       });
     });
 

@@ -1,8 +1,13 @@
 import {
   AnnotationMessage,
+  BoardItem,
+  BoardPage,
   ConnectionStatus,
   DEFAULT_INK_CONFIG,
+  DEFAULT_PAGE_ID,
   InkConfig,
+  RtcIceCandidate,
+  RtcSessionDesc,
   SerializedStroke,
   TransportKind,
 } from '@inkbridge/shared';
@@ -48,7 +53,7 @@ export function buildIpadPairingUrl(
   try {
     const url = new URL(ipadAppUrl.trim());
     url.searchParams.set('room', roomCode);
-    // Point iPad directly at the LAN signaling host matching ipadAppUrl host when serverHttpUrl is localhost
+
     const wsUrl = new URL(httpToWsUrl(serverHttpUrl));
     if (
       (wsUrl.hostname === 'localhost' || wsUrl.hostname === '127.0.0.1') &&
@@ -57,12 +62,26 @@ export function buildIpadPairingUrl(
     ) {
       wsUrl.hostname = url.hostname;
     }
-    url.searchParams.set('ws', wsUrl.toString());
+
+    const ipadPort = url.port || (url.protocol === 'https:' ? '443' : '80');
+    const wsPort = wsUrl.port || (wsUrl.protocol === 'wss:' ? '443' : '80');
+    const sameOrigin = url.hostname === wsUrl.hostname && ipadPort === wsPort;
+
+    // Keep QR code compact when signaling server serves the iPad app on the same host & port
+    if (!sameOrigin) {
+      url.searchParams.set('ws', wsUrl.toString());
+    }
     return url.toString();
   } catch {
     return `${ipadAppUrl}?room=${roomCode}`;
   }
 }
+
+export type MirrorSignalPayload =
+  | { type: 'mirror_offer'; sdp: RtcSessionDesc }
+  | { type: 'mirror_answer'; sdp: RtcSessionDesc }
+  | { type: 'mirror_ice_candidate'; candidate: RtcIceCandidate }
+  | { type: 'mirror_stop' };
 
 export type BackgroundRequest =
   | { target: 'background'; kind: 'ensure_session' }
@@ -70,10 +89,12 @@ export type BackgroundRequest =
   | { target: 'background'; kind: 'update_settings'; settings: ExtensionSettings }
   | { target: 'background'; kind: 'toggle_overlay'; enabled?: boolean }
   | { target: 'background'; kind: 'open_whiteboard' }
+  | { target: 'background'; kind: 'open_mirror' }
   | { target: 'background'; kind: 'capture_snapshot' }
   | { target: 'background'; kind: 'send_to_ipad'; msg: AnnotationMessage }
   | { target: 'background'; kind: 'get_sync_state' }
-  | { target: 'background'; kind: 'viewport_report'; width: number; height: number };
+  | { target: 'background'; kind: 'viewport_report'; width: number; height: number }
+  | { target: 'background'; kind: 'mirror_signal_out'; payload: MirrorSignalPayload };
 
 export type OffscreenCommand =
   | { target: 'offscreen'; kind: 'offscreen_init'; serverWsUrl: string; roomCode?: string }
@@ -85,7 +106,8 @@ export type OffscreenCommand =
       kind: 'offscreen_viewport';
       width: number;
       height: number;
-    };
+    }
+  | { target: 'offscreen'; kind: 'offscreen_mirror_out'; payload: MirrorSignalPayload };
 
 export type OffscreenEvent =
   | {
@@ -99,19 +121,17 @@ export type OffscreenEvent =
       target: 'background';
       kind: 'offscreen_annotation';
       msg: AnnotationMessage;
+    }
+  | {
+      target: 'background';
+      kind: 'offscreen_mirror_in';
+      payload: MirrorSignalPayload;
     };
 
 export type ViewUpdateEvent =
   | { target: 'view'; kind: 'session_snapshot'; snapshot: SessionSnapshot }
   | { target: 'view'; kind: 'annotation_event'; msg: AnnotationMessage }
-  | {
-      target: 'view';
-      kind: 'sync_state_data';
-      strokes: SerializedStroke[];
-      inkConfig: InkConfig;
-      locked: boolean;
-      aspectRatio: number;
-    };
+  | { target: 'view'; kind: 'mirror_signal_in'; payload: MirrorSignalPayload };
 
 export type ContentScriptCommand =
   | {
@@ -119,6 +139,9 @@ export type ContentScriptCommand =
       kind: 'overlay_init';
       enabled: boolean;
       strokes: SerializedStroke[];
+      items: BoardItem[];
+      pages: BoardPage[];
+      activePageId: string;
       inkConfig: InkConfig;
       locked: boolean;
       aspectRatio: number;
@@ -133,6 +156,9 @@ export interface SyncStatePayload {
   status: ConnectionStatus;
   transport: TransportKind;
   strokes: SerializedStroke[];
+  items: BoardItem[];
+  pages: BoardPage[];
+  activePageId: string;
   inkConfig: InkConfig;
   locked: boolean;
   aspectRatio: number;
@@ -143,6 +169,9 @@ export const EMPTY_SYNC_STATE: SyncStatePayload = {
   status: 'disconnected',
   transport: 'none',
   strokes: [],
+  items: [],
+  pages: [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
+  activePageId: DEFAULT_PAGE_ID,
   inkConfig: { ...DEFAULT_INK_CONFIG },
   locked: false,
   aspectRatio: 16 / 9,

@@ -3,6 +3,7 @@ import {
   EraserMode,
   FADE_DURATION_OPTIONS_MS,
   InkConfig,
+  ShapeTool,
 } from '@inkbridge/shared';
 import { CanvasToolState } from './canvas-view';
 
@@ -13,6 +14,11 @@ export interface ToolbarCallbacks {
   onRedo: () => void;
   onClear: () => void;
   onToggleLock: () => void;
+  onPickImage: () => void;
+  onOpenCodeModal: () => void;
+  onPrevPage: () => void;
+  onNextPage: () => void;
+  onAddPage: () => void;
 }
 
 const PRESET_COLORS = [
@@ -32,16 +38,26 @@ const WIDTH_PRESETS = [
   { label: 'XL', value: 14 },
 ];
 
-type PopoverKind = 'style' | 'eraser' | 'ink' | 'more' | null;
+const SHAPE_OPTIONS: Array<{ tool: ShapeTool; label: string; icon: string }> = [
+  { tool: 'arrow', label: 'Arrow', icon: '↗' },
+  { tool: 'line', label: 'Line', icon: '╱' },
+  { tool: 'rect', label: 'Box', icon: '□' },
+  { tool: 'ellipse', label: 'Circle', icon: '○' },
+];
+
+type PopoverKind = 'style' | 'shapes' | 'eraser' | 'ink' | 'insert' | 'more' | null;
 
 export class FloatingToolbar {
   private root: HTMLElement;
   private callbacks: ToolbarCallbacks;
   private toolState: CanvasToolState;
   private inkConfig: InkConfig;
+  private lastShape: ShapeTool = 'arrow';
   private locked = false;
   private canUndo = false;
   private canRedo = false;
+  private pageIndex = 0;
+  private pageCount = 1;
   private activePopover: PopoverKind = null;
   private dockedTop = false;
 
@@ -68,12 +84,16 @@ export class FloatingToolbar {
     locked?: boolean;
     canUndo?: boolean;
     canRedo?: boolean;
+    pageIndex?: number;
+    pageCount?: number;
   }): void {
     if (params.toolState) this.toolState = { ...params.toolState };
     if (params.inkConfig) this.inkConfig = { ...params.inkConfig };
     if (params.locked !== undefined) this.locked = params.locked;
     if (params.canUndo !== undefined) this.canUndo = params.canUndo;
     if (params.canRedo !== undefined) this.canRedo = params.canRedo;
+    if (params.pageIndex !== undefined) this.pageIndex = params.pageIndex;
+    if (params.pageCount !== undefined) this.pageCount = params.pageCount;
     this.render();
   }
 
@@ -105,6 +125,15 @@ export class FloatingToolbar {
     this.render();
   }
 
+  private isShapeActive(): boolean {
+    return (
+      this.toolState.tool === 'line' ||
+      this.toolState.tool === 'arrow' ||
+      this.toolState.tool === 'rect' ||
+      this.toolState.tool === 'ellipse'
+    );
+  }
+
   private render(): void {
     this.root.className = `floating-toolbar-wrap ${this.dockedTop ? 'dock-top' : 'dock-bottom'}`;
 
@@ -116,6 +145,10 @@ export class FloatingToolbar {
     const colorPreview =
       this.toolState.tool === 'eraser' ? '#ef4444' : this.toolState.color;
 
+    const activeShapeMeta =
+      SHAPE_OPTIONS.find((s) => s.tool === (this.isShapeActive() ? this.toolState.tool : this.lastShape)) ??
+      SHAPE_OPTIONS[0];
+
     this.root.innerHTML = `
       ${this.renderPopover()}
       <div class="floating-toolbar" role="toolbar" aria-label="Drawing controls">
@@ -123,6 +156,10 @@ export class FloatingToolbar {
           ${this.toolBtn('pen', 'Pen', '✏️')}
           ${this.toolBtn('highlighter', 'Marker', '🖍️')}
           ${this.toolBtn('laser', 'Laser', '🔴')}
+          <button class="tb-tool-btn ${this.isShapeActive() ? 'is-active' : ''}" data-action="popover-shapes" title="Shapes & Arrows">
+            <span class="tb-tool-icon">${activeShapeMeta.icon}</span>
+            <span class="tb-tool-label">${activeShapeMeta.label}</span>
+          </button>
           ${this.toolBtn('eraser', 'Eraser', '🧽')}
         </div>
 
@@ -138,12 +175,17 @@ export class FloatingToolbar {
           <span class="tb-pill-label">${inkLabel}</span>
         </button>
 
+        <button class="tb-pill ${this.activePopover === 'insert' ? 'is-open' : ''}" data-action="popover-insert" title="Insert Screenshot, Code, or Page">
+          <span>➕</span>
+          <span class="tb-pill-label">Pg ${this.pageIndex + 1}/${this.pageCount}</span>
+        </button>
+
         <div class="tb-divider"></div>
 
         <div class="tb-group">
           <button class="tb-icon-btn" data-action="undo" ${this.canUndo ? '' : 'disabled'} title="Undo">↩️</button>
           <button class="tb-icon-btn" data-action="redo" ${this.canRedo ? '' : 'disabled'} title="Redo">↪️</button>
-          <button class="tb-icon-btn danger" data-action="clear" title="Clear Canvas">🗑️</button>
+          <button class="tb-icon-btn danger" data-action="clear" title="Clear Page">🗑️</button>
         </div>
 
         <div class="tb-divider"></div>
@@ -172,6 +214,48 @@ export class FloatingToolbar {
 
   private renderPopover(): string {
     if (!this.activePopover) return '';
+
+    if (this.activePopover === 'shapes') {
+      return `
+        <div class="tb-popover">
+          <div class="popover-section">
+            <div class="popover-title">Quick Shapes & Arrows</div>
+            <div class="preset-row">
+              ${SHAPE_OPTIONS.map(
+                (s) => `
+                <button
+                  class="chip-btn ${this.toolState.tool === s.tool ? 'is-selected' : ''}"
+                  data-shape="${s.tool}"
+                >${s.icon} ${s.label}</button>
+              `
+              ).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (this.activePopover === 'insert') {
+      return `
+        <div class="tb-popover">
+          <div class="popover-section">
+            <div class="popover-title">Insert onto Current Page</div>
+            <div class="preset-row">
+              <button class="chip-btn" data-action="pick-image">🖼️ Screenshot / Photo</button>
+              <button class="chip-btn" data-action="open-code">&lt;/&gt; Formatted Code</button>
+            </div>
+          </div>
+          <div class="popover-section">
+            <div class="popover-title">Pages (${this.pageIndex + 1} of ${this.pageCount})</div>
+            <div class="preset-row">
+              <button class="chip-btn" data-action="prev-page" ${this.pageIndex <= 0 ? 'disabled' : ''}>◀ Prev</button>
+              <button class="chip-btn" data-action="next-page" ${this.pageIndex >= this.pageCount - 1 ? 'disabled' : ''}>Next ▶</button>
+              <button class="chip-btn is-selected" data-action="add-page">+ New Page</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
 
     if (this.activePopover === 'style') {
       return `
@@ -316,6 +400,30 @@ export class FloatingToolbar {
       });
     });
 
+    this.root.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const shape = btn.dataset.shape as ShapeTool;
+        this.lastShape = shape;
+        this.toolState.tool = shape;
+        this.activePopover = null;
+        this.callbacks.onToolChange({ tool: shape });
+        this.render();
+      });
+    });
+
+    this.root
+      .querySelector('[data-action="popover-shapes"]')
+      ?.addEventListener('click', () => {
+        if (!this.isShapeActive()) {
+          this.toolState.tool = this.lastShape;
+          this.callbacks.onToolChange({ tool: this.lastShape });
+        }
+        this.togglePopover('shapes');
+      });
+
+    this.root
+      .querySelector('[data-action="popover-insert"]')
+      ?.addEventListener('click', () => this.togglePopover('insert'));
     this.root
       .querySelector('[data-action="popover-style"]')
       ?.addEventListener('click', () => this.togglePopover('style'));
@@ -325,6 +433,27 @@ export class FloatingToolbar {
     this.root
       .querySelector('[data-action="popover-more"]')
       ?.addEventListener('click', () => this.togglePopover('more'));
+
+    this.root.querySelector('[data-action="pick-image"]')?.addEventListener('click', () => {
+      this.activePopover = null;
+      this.render();
+      this.callbacks.onPickImage();
+    });
+    this.root.querySelector('[data-action="open-code"]')?.addEventListener('click', () => {
+      this.activePopover = null;
+      this.render();
+      this.callbacks.onOpenCodeModal();
+    });
+    this.root.querySelector('[data-action="prev-page"]')?.addEventListener('click', () => {
+      this.callbacks.onPrevPage();
+    });
+    this.root.querySelector('[data-action="next-page"]')?.addEventListener('click', () => {
+      this.callbacks.onNextPage();
+    });
+    this.root.querySelector('[data-action="add-page"]')?.addEventListener('click', () => {
+      this.activePopover = null;
+      this.callbacks.onAddPage();
+    });
 
     this.root.querySelector('[data-action="undo"]')?.addEventListener('click', () => {
       this.callbacks.onUndo();

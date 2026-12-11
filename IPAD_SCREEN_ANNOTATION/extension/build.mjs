@@ -29,6 +29,7 @@ const buildOptions = {
     content: path.join(__dirname, 'src/content.ts'),
     popup: path.join(__dirname, 'src/popup.ts'),
     whiteboard: path.join(__dirname, 'src/whiteboard.ts'),
+    mirror: path.join(__dirname, 'src/mirror.ts'),
   },
   bundle: true,
   outdir: distDir,

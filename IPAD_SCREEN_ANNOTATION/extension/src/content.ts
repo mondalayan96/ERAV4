@@ -5,6 +5,7 @@ import {
   renderStrokeEngine,
 } from '@inkbridge/shared';
 import { ContentScriptCommand } from './ext-messages';
+import { ImageCache } from './image-cache';
 
 declare global {
   interface Window {
@@ -21,6 +22,7 @@ if (!window.__inkbridgeOverlayMounted) {
     private canvas: HTMLCanvasElement;
     private ctx: CanvasRenderingContext2D;
     private engine = new StrokeEngine();
+    private imageCache = new ImageCache();
 
     private enabled = true;
     private status: ConnectionStatus = 'waiting';
@@ -96,7 +98,14 @@ if (!window.__inkbridgeOverlayMounted) {
           case 'overlay_init': {
             this.enabled = message.enabled;
             this.status = message.status;
-            this.engine.replaceState(message.strokes, message.inkConfig, message.locked);
+            this.engine.replaceState(
+              message.strokes,
+              message.inkConfig,
+              message.locked,
+              message.items,
+              message.pages,
+              message.activePageId
+            );
             this.engine.setAspectRatio(message.aspectRatio);
             this.host.style.display = this.enabled ? 'block' : 'none';
             this.markDirty();
@@ -168,7 +177,9 @@ if (!window.__inkbridgeOverlayMounted) {
           width: this.cssWidth,
           height: this.cssHeight,
         };
-        renderStrokeEngine(this.ctx, this.engine, frame, now);
+        renderStrokeEngine(this.ctx, this.engine, frame, now, {
+          resolveImage: (item) => this.imageCache.resolve(item, () => this.markDirty()),
+        });
       }
 
       if (animating) {

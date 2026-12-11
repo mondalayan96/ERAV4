@@ -23,7 +23,7 @@
 
       <section class="pair-card">
         <div class="qr-box">
-          <canvas id="qr-canvas" width="168" height="168"></canvas>
+          <canvas id="qr-canvas" width="138" height="138"></canvas>
         </div>
         <div class="room-info">
           <span class="label">Room Code</span>
@@ -31,10 +31,10 @@
             <span class="room-code" id="room-code">------</span>
             <button class="mini-btn" id="btn-copy-code" title="Copy room code">Copy</button>
           </div>
-          <p class="pair-hint" id="pair-url-hint">Scan QR on iPad to pair instantly</p>
+          <p class="pair-hint" id="pair-url-hint">Scan QR on iPad Camera to pair</p>
           <div class="room-actions">
             <button class="link-btn" id="btn-copy-url">Copy iPad Link</button>
-            <button class="link-btn" id="btn-new-room">New Room</button>
+            <button class="link-btn" id="btn-new-room" title="Generate a fresh room code and disconnect the previous iPad">New Room</button>
           </div>
         </div>
       </section>
@@ -56,7 +56,15 @@
           <span class="action-icon">📋</span>
           <span>
             <strong>Blank Whiteboard</strong>
-            <small>Open clean board tab</small>
+            <small>Paste images & code</small>
+          </span>
+        </button>
+
+        <button class="action-btn" id="btn-mirror">
+          <span class="action-icon">📺</span>
+          <span>
+            <strong>Mirror to iPad</strong>
+            <small>Show screen on iPad</small>
           </span>
         </button>
 
@@ -67,15 +75,11 @@
             <small>Save annotated view</small>
           </span>
         </button>
-
-        <button class="action-btn" id="btn-clear">
-          <span class="action-icon">🧹</span>
-          <span>
-            <strong>Clear Canvas</strong>
-            <small>Undoable from iPad</small>
-          </span>
-        </button>
       </section>
+
+      <div class="utility-row">
+        <button class="mini-btn" id="btn-clear">🧹 Clear Canvas (Undoable)</button>
+      </div>
 
       <details class="settings">
         <summary>Server & LAN Pairing Settings</summary>
@@ -86,7 +90,7 @@
           </label>
           <label class="field">
             <span>iPad Web App URL (embedded in QR)</span>
-            <input id="input-ipad-url" type="text" placeholder="http://192.168.1.x:5173" />
+            <input id="input-ipad-url" type="text" placeholder="http://192.168.1.x:8787" />
           </label>
           <div class="settings-actions">
             <button class="mini-btn" id="btn-detect-lan">Auto-Detect LAN IP</button>

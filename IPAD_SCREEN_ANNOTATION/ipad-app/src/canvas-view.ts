@@ -1,17 +1,22 @@
 import {
   AnnotationMessage,
+  BoardCodeItem,
+  BoardImageItem,
   DrawTool,
   EraserMode,
   InkConfig,
+  ShapeTool,
   StrokeEngine,
   StrokePoint,
   StrokeStyle,
   ViewportRect,
+  buildShapePoints,
   computeActiveViewportFrame,
   formatAspectRatioLabel,
   renderStrokeEngine,
   surfacePxToFrameNormalized,
 } from '@inkbridge/shared';
+import { ImageCache } from './image-cache';
 
 export interface CanvasToolState {
   tool: DrawTool;
@@ -37,11 +42,38 @@ function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function isShapeTool(tool: DrawTool): tool is ShapeTool {
+  return tool === 'line' || tool === 'arrow' || tool === 'rect' || tool === 'ellipse';
+}
+
+async function compressImageBlob(
+  blob: Blob
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const bitmap = await createImageBitmap(blob);
+  const maxDim = 1400;
+  const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
+
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const ctx = off.getContext('2d')!;
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+
+  const pngUrl = off.toDataURL('image/png');
+  const dataUrl = pngUrl.length > 260_000 ? off.toDataURL('image/jpeg', 0.86) : pngUrl;
+  return { dataUrl, width: w, height: h };
+}
+
 export class IpadCanvasView {
+  private mirrorVideo: HTMLVideoElement;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private container: HTMLElement;
   private engine: StrokeEngine;
+  private imageCache = new ImageCache();
   private onEmit: (msg: AnnotationMessage) => void;
   private onHistoryChange: () => void;
   private resizeObserver: ResizeObserver;
@@ -49,6 +81,8 @@ export class IpadCanvasView {
   private cssWidth = 800;
   private cssHeight = 600;
   private frame: ViewportRect = { x: 20, y: 20, width: 760, height: 427.5 };
+  private mirrorHasStream = false;
+  private mirrorVisible = true;
 
   private toolState: CanvasToolState = {
     tool: 'pen',
@@ -63,6 +97,8 @@ export class IpadCanvasView {
   private activePointerId: number | null = null;
   private activeStrokeId: string | null = null;
   private activeStrokeCreatedAt = 0;
+  private shapeStartNorm: { x: number; y: number } | null = null;
+  private lastShapeSyncTs = 0;
   private pendingOutgoingPoints: StrokePoint[] = [];
 
   private activeEraseId: string | null = null;
@@ -81,6 +117,14 @@ export class IpadCanvasView {
     this.engine = options.engine;
     this.onEmit = options.onEmit;
     this.onHistoryChange = options.onHistoryChange;
+
+    this.mirrorVideo = document.createElement('video');
+    this.mirrorVideo.className = 'mirror-video';
+    this.mirrorVideo.autoplay = true;
+    this.mirrorVideo.playsInline = true;
+    this.mirrorVideo.muted = true;
+    this.mirrorVideo.hidden = true;
+    this.container.appendChild(this.mirrorVideo);
 
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'ink-canvas';
@@ -123,6 +167,89 @@ export class IpadCanvasView {
     this.markDirty();
   }
 
+  setMirrorStream(stream: MediaStream | null): void {
+    this.mirrorHasStream = Boolean(stream);
+    this.mirrorVideo.srcObject = stream;
+    this.syncMirrorVideoLayout();
+    this.markDirty();
+  }
+
+  setMirrorVisible(visible: boolean): void {
+    this.mirrorVisible = visible;
+    this.syncMirrorVideoLayout();
+    this.markDirty();
+  }
+
+  isMirrorShowing(): boolean {
+    return this.mirrorHasStream && this.mirrorVisible;
+  }
+
+  async insertImageBlob(blob: Blob): Promise<void> {
+    const { dataUrl, width, height } = await compressImageBlob(blob);
+    const aspect = this.frame.width / Math.max(1, this.frame.height);
+    const imgAspect = width / Math.max(1, height);
+
+    let normW = 0.56;
+    let normH = (normW * aspect) / imgAspect;
+    if (normH > 0.72) {
+      normH = 0.72;
+      normW = (normH * imgAspect) / aspect;
+    }
+
+    const item: BoardImageItem = {
+      kind: 'image',
+      id: makeId('img'),
+      pageId: this.engine.getActivePageId(),
+      x: Math.max(0.04, (1 - normW) / 2),
+      y: Math.max(0.04, (1 - normH) / 2),
+      width: normW,
+      height: normH,
+      dataUrl,
+      naturalWidth: width,
+      naturalHeight: height,
+      createdAt: Date.now(),
+    };
+
+    this.engine.addItem(item);
+    this.onEmit({ type: 'item_add', item });
+    this.onHistoryChange();
+    this.markDirty();
+  }
+
+  insertCodeCard(
+    code: string,
+    language: BoardCodeItem['language'],
+    theme: 'dark' | 'light'
+  ): void {
+    const lines = code.split('\n');
+    const maxLen = Math.max(...lines.map((l) => l.length), 24);
+    const width = Math.min(0.8, Math.max(0.36, (maxLen * 9 + 70) / Math.max(600, this.frame.width)));
+    const height = Math.min(
+      0.8,
+      Math.max(0.22, (lines.length * 22 + 52) / Math.max(450, this.frame.height))
+    );
+
+    const item: BoardCodeItem = {
+      kind: 'code',
+      id: makeId('code'),
+      pageId: this.engine.getActivePageId(),
+      x: Math.max(0.04, (1 - width) / 2),
+      y: Math.max(0.04, (1 - height) / 2),
+      width,
+      height,
+      code,
+      language,
+      theme,
+      fontSizeRef: 16,
+      createdAt: Date.now(),
+    };
+
+    this.engine.addItem(item);
+    this.onEmit({ type: 'item_add', item });
+    this.onHistoryChange();
+    this.markDirty();
+  }
+
   markDirty(): void {
     this.dirty = true;
     this.scheduleRender();
@@ -149,7 +276,17 @@ export class IpadCanvasView {
       this.engine.getAspectRatio(),
       pad
     );
+    this.syncMirrorVideoLayout();
     this.markDirty();
+  }
+
+  private syncMirrorVideoLayout(): void {
+    const show = this.isMirrorShowing();
+    this.mirrorVideo.hidden = !show;
+    this.mirrorVideo.style.left = `${this.frame.x}px`;
+    this.mirrorVideo.style.top = `${this.frame.y}px`;
+    this.mirrorVideo.style.width = `${this.frame.width}px`;
+    this.mirrorVideo.style.height = `${this.frame.height}px`;
   }
 
   destroy(): void {
@@ -158,6 +295,7 @@ export class IpadCanvasView {
       this.rafId = null;
     }
     this.resizeObserver.disconnect();
+    this.mirrorVideo.remove();
     this.canvas.remove();
   }
 
@@ -215,7 +353,7 @@ export class IpadCanvasView {
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore if pointer capture is unsupported
+      // Ignore
     }
     this.activePointerId = e.pointerId;
 
@@ -240,9 +378,10 @@ export class IpadCanvasView {
     const inkConfig = this.engine.getInkConfig();
     const isHighlighter = this.toolState.tool === 'highlighter';
     const isLaser = this.toolState.tool === 'laser';
+    const isShape = isShapeTool(this.toolState.tool);
 
     const style: StrokeStyle = {
-      tool: this.toolState.tool,
+      tool: isHighlighter ? 'highlighter' : isLaser ? 'laser' : 'pen',
       color: this.toolState.color,
       widthRef: isHighlighter
         ? Math.max(14, this.toolState.widthRef * 3.4)
@@ -258,35 +397,41 @@ export class IpadCanvasView {
     };
 
     const strokeId = makeId('st');
+    const pageId = this.engine.getActivePageId();
     this.activeStrokeId = strokeId;
     this.activeStrokeCreatedAt = now;
     this.pendingOutgoingPoints = [];
 
-    const firstPt = this.makeStrokePoint(e, 0);
-    this.engine.startStroke(strokeId, style, firstPt, now);
+    const firstPt: StrokePoint = isShape
+      ? { x: norm.x, y: norm.y, t: 0 }
+      : this.makeStrokePoint(e, 0);
+
+    if (isShape) {
+      this.shapeStartNorm = { x: norm.x, y: norm.y };
+    } else {
+      this.shapeStartNorm = null;
+    }
+
+    this.engine.startStroke(strokeId, style, firstPt, now, pageId);
     this.onEmit({
       type: 'stroke_start',
       strokeId,
+      pageId,
       style,
       point: firstPt,
       createdAt: now,
     });
 
     if (isLaser) {
-      this.onEmit({
+      const laserMsg: AnnotationMessage = {
         type: 'laser_cursor',
         x: firstPt.x,
         y: firstPt.y,
         active: true,
         color: style.color,
-      });
-      this.engine.applyMessage({
-        type: 'laser_cursor',
-        x: firstPt.x,
-        y: firstPt.y,
-        active: true,
-        color: style.color,
-      });
+      };
+      this.engine.applyMessage(laserMsg);
+      this.onEmit(laserMsg);
     }
 
     this.markDirty();
@@ -324,12 +469,35 @@ export class IpadCanvasView {
     }
 
     if (!this.activeStrokeId) return;
+
+    if (isShapeTool(this.toolState.tool) && this.shapeStartNorm) {
+      const px = this.eventToLocalPx(e);
+      const endNorm = surfacePxToFrameNormalized(px.x, px.y, this.frame);
+      const shapePts = buildShapePoints(
+        this.toolState.tool,
+        this.shapeStartNorm,
+        endNorm,
+        this.engine.getAspectRatio()
+      );
+      this.engine.replaceStrokePoints(this.activeStrokeId, shapePts);
+      this.markDirty();
+
+      const now = Date.now();
+      if (now - this.lastShapeSyncTs > 35) {
+        this.lastShapeSyncTs = now;
+        this.onEmit({
+          type: 'stroke_replace_points',
+          strokeId: this.activeStrokeId,
+          points: shapePts,
+        });
+      }
+      return;
+    }
+
     const now = Date.now();
     const newPts: StrokePoint[] = [];
-
     for (const ce of events) {
-      const pt = this.makeStrokePoint(ce, now - this.activeStrokeCreatedAt);
-      newPts.push(pt);
+      newPts.push(this.makeStrokePoint(ce, now - this.activeStrokeCreatedAt));
     }
 
     if (newPts.length > 0) {
@@ -379,7 +547,20 @@ export class IpadCanvasView {
     if (this.activeStrokeId) {
       const strokeId = this.activeStrokeId;
       const completedAt = Date.now();
+
+      if (isShapeTool(this.toolState.tool)) {
+        const active = this.engine.getAllStrokes().find((s) => s.id === strokeId);
+        if (active) {
+          this.onEmit({
+            type: 'stroke_replace_points',
+            strokeId,
+            points: active.points,
+          });
+        }
+      }
+
       this.activeStrokeId = null;
+      this.shapeStartNorm = null;
       this.engine.endStroke(strokeId, completedAt);
       this.onEmit({ type: 'stroke_end', strokeId, completedAt });
 
@@ -448,37 +629,48 @@ export class IpadCanvasView {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
 
-    // Outer ambient backdrop
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
-
     const f = this.frame;
+    const mirrorActive = this.isMirrorShowing();
 
-    // Active Viewport Frame shadow & surface
-    ctx.save();
-    ctx.shadowColor = 'rgba(15, 23, 42, 0.12)';
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 6;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.roundRect(f.x, f.y, f.width, f.height, 12);
-    ctx.fill();
-    ctx.restore();
+    if (!mirrorActive) {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
 
-    // Clip to Active Viewport Frame for grid & strokes
+      ctx.save();
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.12)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 6;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(f.x, f.y, f.width, f.height, 12);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // Dim only outside the Active Viewport Frame so the live mirror video remains crystal clear
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+      ctx.fillRect(0, 0, this.cssWidth, f.y);
+      ctx.fillRect(0, f.y + f.height, this.cssWidth, this.cssHeight - (f.y + f.height));
+      ctx.fillRect(0, f.y, f.x, f.height);
+      ctx.fillRect(f.x + f.width, f.y, this.cssWidth - (f.x + f.width), f.height);
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(f.x, f.y, f.width, f.height, 12);
     ctx.clip();
 
-    if (this.toolState.showGrid) {
+    if (this.toolState.showGrid && !mirrorActive) {
       this.drawSubtleDotGrid(ctx, f);
     }
 
-    renderStrokeEngine(ctx, this.engine, f, now);
+    renderStrokeEngine(ctx, this.engine, f, now, {
+      resolveImage: (item) => this.imageCache.resolve(item, () => this.markDirty()),
+    });
     ctx.restore();
 
-    // Active Viewport Frame border + corner markers + aspect badge
+    // Active Viewport Frame border + corner markers
     ctx.save();
     ctx.strokeStyle = this.engine.isLocked() ? '#f59e0b' : '#3b82f6';
     ctx.lineWidth = 1.75;
@@ -488,7 +680,6 @@ export class IpadCanvasView {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Corner L-ticks for clear spatial alignment
     const tick = 14;
     ctx.strokeStyle = this.engine.isLocked() ? '#d97706' : '#2563eb';
     ctx.lineWidth = 3;
@@ -507,8 +698,9 @@ export class IpadCanvasView {
       ctx.stroke();
     }
 
-    // Active Viewport Frame badge
-    const label = `Laptop Frame • ${formatAspectRatioLabel(this.engine.getAspectRatio())}`;
+    const label = `${mirrorActive ? 'Live Mirror' : 'Laptop Frame'} • ${formatAspectRatioLabel(
+      this.engine.getAspectRatio()
+    )}`;
     ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
     const textW = ctx.measureText(label).width;
     const pillW = textW + 18;
@@ -526,7 +718,6 @@ export class IpadCanvasView {
     ctx.fillText(label, pillX + 9, pillY + pillH / 2 + 0.5);
     ctx.restore();
 
-    // Eraser cursor ring
     if (this.toolState.tool === 'eraser' && this.eraserPreviewPx.visible) {
       const rPx = Math.max(6, (this.toolState.eraserRadiusRef / 1000) * f.height);
       ctx.save();

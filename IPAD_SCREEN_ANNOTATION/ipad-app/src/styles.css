@@ -616,3 +616,111 @@ body,
     font-size: 11px;
   }
 }
+
+/* ============================================================================
+   Live Mirror Layer & Code Card Modal
+   ============================================================================ */
+
+.mirror-video {
+  position: absolute;
+  z-index: 1;
+  border-radius: 12px;
+  background: #0f172a;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.ink-canvas {
+  position: relative;
+  z-index: 2;
+}
+
+.hud-btn.is-mirror {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+}
+
+.hud-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.ipad-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  z-index: 60;
+  padding: 16px;
+}
+
+.ipad-modal-backdrop[hidden] {
+  display: none;
+}
+
+.ipad-modal-card {
+  width: 100%;
+  max-width: 560px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-lg);
+}
+
+.ipad-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ipad-modal-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.ipad-modal-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ipad-modal-controls select {
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: #1e293b;
+  color: #f8fafc;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+#ipad-code-textarea {
+  width: 100%;
+  height: 200px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: #1e293b;
+  color: #e2e8f0;
+  padding: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ipad-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

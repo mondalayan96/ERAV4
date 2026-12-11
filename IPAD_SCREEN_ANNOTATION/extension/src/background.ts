@@ -1,4 +1,4 @@
-import { ConnectionStatus, TransportKind } from '@inkbridge/shared';
+import { ConnectionStatus } from '@inkbridge/shared';
 import {
   BackgroundRequest,
   ContentScriptCommand,
@@ -73,7 +73,6 @@ async function ensureOffscreenDocument(): Promise<void> {
       justification: 'Maintain WebRTC DataChannel and WebSocket session with iPad.',
     })
     .catch((err) => {
-      // Ignore if already created concurrently
       if (!String(err).includes('Only a single offscreen')) {
         throw err;
       }
@@ -115,6 +114,9 @@ async function syncContentScriptOnTab(tab: chrome.tabs.Tab | null): Promise<bool
     kind: 'overlay_init',
     enabled: overlayEnabled,
     strokes: state.strokes,
+    items: state.items,
+    pages: state.pages,
+    activePageId: state.activePageId,
     inkConfig: state.inkConfig,
     locked: state.locked,
     aspectRatio: state.aspectRatio,
@@ -150,7 +152,7 @@ async function broadcastToActiveContent(cmd: ContentScriptCommand): Promise<void
 
 function broadcastToViews(ev: ViewUpdateEvent): void {
   chrome.runtime.sendMessage(ev).catch(() => {
-    // No popup/whiteboard open
+    // No popup/whiteboard/mirror open
   });
 }
 
@@ -186,6 +188,20 @@ async function ensureSession(): Promise<SessionSnapshot> {
   const tab = await getActiveTab();
   await syncContentScriptOnTab(tab);
   return buildSnapshot();
+}
+
+async function openOrFocusExtensionTab(file: string): Promise<void> {
+  await ensureSession();
+  const targetUrl = chrome.runtime.getURL(file);
+  const existing = await chrome.tabs.query({ url: targetUrl });
+  if (existing.length > 0 && existing[0].id !== undefined) {
+    await chrome.tabs.update(existing[0].id, { active: true });
+    if (existing[0].windowId !== undefined) {
+      await chrome.windows.update(existing[0].windowId, { focused: true });
+    }
+  } else {
+    await chrome.tabs.create({ url: targetUrl });
+  }
 }
 
 function updateBadge(status: ConnectionStatus): void {
@@ -226,7 +242,6 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || message.target !== 'background') return false;
 
-  // Events from Offscreen RTC Manager
   if (message.kind === 'offscreen_status') {
     const ev = message as OffscreenEvent & { kind: 'offscreen_status' };
     latestState.roomCode = ev.roomCode;
@@ -263,13 +278,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
 
-  // Requests from Popup / Whiteboard / Content Script
+  if (message.kind === 'offscreen_mirror_in') {
+    const ev = message as OffscreenEvent & { kind: 'offscreen_mirror_in' };
+    broadcastToViews({
+      target: 'view',
+      kind: 'mirror_signal_in',
+      payload: ev.payload,
+    });
+    return false;
+  }
+
   const req = message as BackgroundRequest;
   void (async () => {
     switch (req.kind) {
       case 'ensure_session': {
-        const snapshot = await ensureSession();
-        sendResponse(snapshot);
+        sendResponse(await ensureSession());
         break;
       }
 
@@ -280,9 +303,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           kind: 'offscreen_new_room',
           serverWsUrl: httpToWsUrl(settings.serverHttpUrl),
         });
-        if (state) latestState = state;
-        const snapshot = await buildSnapshot();
-        sendResponse(snapshot);
+        if (state) {
+          latestState = state;
+          if (state.roomCode) {
+            await chrome.storage.local.set({ [ROOM_KEY]: state.roomCode });
+          }
+        }
+        sendResponse(await buildSnapshot());
         break;
       }
 
@@ -316,17 +343,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case 'open_whiteboard': {
-        await ensureSession();
-        const wbUrl = chrome.runtime.getURL('whiteboard.html');
-        const existing = await chrome.tabs.query({ url: wbUrl });
-        if (existing.length > 0 && existing[0].id !== undefined) {
-          await chrome.tabs.update(existing[0].id, { active: true });
-          if (existing[0].windowId !== undefined) {
-            await chrome.windows.update(existing[0].windowId, { focused: true });
-          }
-        } else {
-          await chrome.tabs.create({ url: wbUrl });
-        }
+        await openOrFocusExtensionTab('whiteboard.html');
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'open_mirror': {
+        await openOrFocusExtensionTab('mirror.html');
         sendResponse({ ok: true });
         break;
       }
@@ -375,6 +398,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           kind: 'offscreen_viewport',
           width: req.width,
           height: req.height,
+        });
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'mirror_signal_out': {
+        await sendToOffscreen({
+          target: 'offscreen',
+          kind: 'offscreen_mirror_out',
+          payload: req.payload,
         });
         sendResponse({ ok: true });
         break;

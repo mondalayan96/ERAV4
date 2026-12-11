@@ -7,6 +7,7 @@ import {
   TransportKind,
 } from '@inkbridge/shared';
 import {
+  MirrorSignalPayload,
   OffscreenCommand,
   OffscreenEvent,
   SyncStatePayload,
@@ -32,6 +33,7 @@ class OffscreenSessionManager {
   private reconnectTimer: number | null = null;
   private heartbeatTimer: number | null = null;
   private lastViewport = { width: 1440, height: 810, aspectRatio: 16 / 9 };
+  private pendingRoomWaiters: Array<(state: SyncStatePayload) => void> = [];
 
   constructor() {
     setInterval(() => {
@@ -59,17 +61,35 @@ class OffscreenSessionManager {
     this.openSocket();
   }
 
-  createNewRoom(serverWsUrl: string): void {
+  createNewRoom(serverWsUrl: string): Promise<SyncStatePayload> {
     this.serverWsUrl = serverWsUrl;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.roomCode) {
+      this.sendSignaling({ type: 'leave_room', roomCode: this.roomCode });
+    }
     this.roomCode = '';
     this.ipadPresent = false;
     this.closeRtc();
     this.reconnectAttempt = 0;
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.sendSignaling({ type: 'create_room' });
-    } else {
-      this.openSocket();
-    }
+    this.setStatus('waiting', 'none');
+
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => {
+        this.pendingRoomWaiters = this.pendingRoomWaiters.filter((fn) => fn !== onReady);
+        resolve(this.getSyncState());
+      }, 3000);
+
+      const onReady = (state: SyncStatePayload) => {
+        window.clearTimeout(timer);
+        resolve(state);
+      };
+      this.pendingRoomWaiters.push(onReady);
+
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.sendSignaling({ type: 'create_room' });
+      } else {
+        this.openSocket();
+      }
+    });
   }
 
   setViewport(width: number, height: number): void {
@@ -87,14 +107,35 @@ class OffscreenSessionManager {
     }
   }
 
+  sendMirrorSignal(payload: MirrorSignalPayload): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.roomCode) return;
+    if (payload.type === 'mirror_offer') {
+      this.sendSignaling({ type: 'mirror_offer', roomCode: this.roomCode, sdp: payload.sdp });
+    } else if (payload.type === 'mirror_ice_candidate') {
+      this.sendSignaling({
+        type: 'mirror_ice_candidate',
+        roomCode: this.roomCode,
+        candidate: payload.candidate,
+      });
+    } else if (payload.type === 'mirror_stop') {
+      this.sendSignaling({ type: 'mirror_stop', roomCode: this.roomCode });
+    }
+  }
+
   sendToIpad(msg: AnnotationMessage): void {
-    // Also mirror laptop-originated canvas actions (like clear/undo) in authoritative engine
+    // Mirror laptop-originated canvas actions in authoritative engine & open views
     if (
       msg.type === 'clear_canvas' ||
       msg.type === 'undo' ||
       msg.type === 'redo' ||
       msg.type === 'ink_config' ||
-      msg.type === 'drawing_lock'
+      msg.type === 'drawing_lock' ||
+      msg.type === 'item_add' ||
+      msg.type === 'item_update' ||
+      msg.type === 'item_remove' ||
+      msg.type === 'page_create' ||
+      msg.type === 'page_select' ||
+      msg.type === 'page_delete'
     ) {
       this.engine.applyMessage(msg);
       this.emitToBackground({
@@ -128,6 +169,9 @@ class OffscreenSessionManager {
       status: this.status,
       transport: this.transport,
       strokes: this.engine.getCommittedStrokesSnapshot(),
+      items: this.engine.getAllItemsSnapshot(),
+      pages: this.engine.getPages(),
+      activePageId: this.engine.getActivePageId(),
       inkConfig: this.engine.getInkConfig(),
       locked: this.engine.isLocked(),
       aspectRatio: this.lastViewport.aspectRatio,
@@ -233,6 +277,9 @@ class OffscreenSessionManager {
         } else {
           this.setStatus('waiting', 'none');
         }
+        const waiters = this.pendingRoomWaiters.splice(0);
+        const snap = this.getSyncState();
+        waiters.forEach((fn) => fn(snap));
         return;
       }
 
@@ -280,6 +327,33 @@ class OffscreenSessionManager {
         } else {
           this.pendingIce.push(msg.candidate);
         }
+        return;
+      }
+
+      case 'mirror_answer': {
+        this.emitToBackground({
+          target: 'background',
+          kind: 'offscreen_mirror_in',
+          payload: { type: 'mirror_answer', sdp: msg.sdp },
+        });
+        return;
+      }
+
+      case 'mirror_ice_candidate': {
+        this.emitToBackground({
+          target: 'background',
+          kind: 'offscreen_mirror_in',
+          payload: { type: 'mirror_ice_candidate', candidate: msg.candidate },
+        });
+        return;
+      }
+
+      case 'mirror_stop': {
+        this.emitToBackground({
+          target: 'background',
+          kind: 'offscreen_mirror_in',
+          payload: { type: 'mirror_stop' },
+        });
         return;
       }
 
@@ -407,6 +481,9 @@ class OffscreenSessionManager {
       this.sendToIpad({
         type: 'sync_state_response',
         strokes: this.engine.getCommittedStrokesSnapshot(),
+        items: this.engine.getAllItemsSnapshot(),
+        pages: this.engine.getPages(),
+        activePageId: this.engine.getActivePageId(),
         inkConfig: this.engine.getInkConfig(),
         locked: this.engine.isLocked(),
       });
@@ -456,8 +533,9 @@ chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendRe
       sendResponse(manager.getSyncState());
       return true;
     case 'offscreen_new_room':
-      manager.createNewRoom(message.serverWsUrl);
-      sendResponse(manager.getSyncState());
+      void manager.createNewRoom(message.serverWsUrl).then((state) => {
+        sendResponse(state);
+      });
       return true;
     case 'offscreen_send':
       manager.sendToIpad(message.msg);
@@ -468,6 +546,10 @@ chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendRe
       return true;
     case 'offscreen_viewport':
       manager.setViewport(message.width, message.height);
+      sendResponse({ ok: true });
+      return true;
+    case 'offscreen_mirror_out':
+      manager.sendMirrorSignal(message.payload);
       sendResponse({ ok: true });
       return true;
   }

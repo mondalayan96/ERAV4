@@ -10,6 +10,7 @@ import {
 export interface RtcClientCallbacks {
   onStatusChange: (status: ConnectionStatus, transport: TransportKind, detail?: string) => void;
   onMessage: (msg: AnnotationMessage) => void;
+  onMirrorStream: (stream: MediaStream | null) => void;
   onError: (message: string) => void;
 }
 
@@ -22,6 +23,10 @@ export class IpadRtcClient {
   private pc: RTCPeerConnection | null = null;
   private dc: RTCDataChannel | null = null;
   private pendingIce: RTCIceCandidateInit[] = [];
+
+  private mirrorPc: RTCPeerConnection | null = null;
+  private mirrorPendingIce: RTCIceCandidateInit[] = [];
+
   private serverWsUrl = '';
   private roomCode = '';
   private manualClose = false;
@@ -90,6 +95,7 @@ export class IpadRtcClient {
       this.sendSignaling({ type: 'leave_room', roomCode: this.roomCode });
     }
     this.closeRtc();
+    this.closeMirror();
     if (this.ws) {
       this.ws.onopen = null;
       this.ws.onmessage = null;
@@ -184,6 +190,7 @@ export class IpadRtcClient {
         this.heartbeatTimer = null;
       }
       this.closeRtc();
+      this.closeMirror();
       if (!this.manualClose && this.roomCode) {
         this.setStatus('reconnecting', 'none', 'Connection lost — reconnecting...');
         this.scheduleReconnect();
@@ -247,6 +254,7 @@ export class IpadRtcClient {
         if (msg.role === 'laptop') {
           this.laptopPresent = false;
           this.closeRtc();
+          this.closeMirror();
           this.setStatus('waiting', 'none', 'Laptop paused or disconnected');
         }
         return;
@@ -267,6 +275,29 @@ export class IpadRtcClient {
         } else {
           this.pendingIce.push(msg.candidate);
         }
+        return;
+      }
+
+      case 'mirror_offer': {
+        await this.acceptMirrorOffer(msg.sdp);
+        return;
+      }
+
+      case 'mirror_ice_candidate': {
+        if (this.mirrorPc && this.mirrorPc.remoteDescription) {
+          try {
+            await this.mirrorPc.addIceCandidate(msg.candidate);
+          } catch {
+            // Ignore
+          }
+        } else {
+          this.mirrorPendingIce.push(msg.candidate);
+        }
+        return;
+      }
+
+      case 'mirror_stop': {
+        this.closeMirror();
         return;
       }
 
@@ -305,8 +336,7 @@ export class IpadRtcClient {
     };
 
     pc.ondatachannel = (ev) => {
-      const channel = ev.channel;
-      this.attachDataChannel(channel);
+      this.attachDataChannel(ev.channel);
     };
 
     pc.onconnectionstatechange = () => {
@@ -340,8 +370,61 @@ export class IpadRtcClient {
         });
       }
     } catch {
-      // WebSocket relay remains active as seamless fallback
       this.closeRtc();
+    }
+  }
+
+  private async acceptMirrorOffer(sdp: RTCSessionDescriptionInit): Promise<void> {
+    this.closeMirror(false);
+    const pc = new RTCPeerConnection(RTC_CONFIG);
+    this.mirrorPc = pc;
+    this.mirrorPendingIce = [];
+
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate && this.roomCode) {
+        this.sendSignaling({
+          type: 'mirror_ice_candidate',
+          roomCode: this.roomCode,
+          candidate: ev.candidate.toJSON(),
+        });
+      }
+    };
+
+    pc.ontrack = (ev) => {
+      const stream = ev.streams[0] ?? new MediaStream([ev.track]);
+      this.callbacks.onMirrorStream(stream);
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (
+        pc.connectionState === 'failed' ||
+        pc.connectionState === 'disconnected' ||
+        pc.connectionState === 'closed'
+      ) {
+        this.callbacks.onMirrorStream(null);
+      }
+    };
+
+    try {
+      await pc.setRemoteDescription(sdp);
+      for (const c of this.mirrorPendingIce) {
+        await pc.addIceCandidate(c);
+      }
+      this.mirrorPendingIce = [];
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      if (pc.localDescription && this.roomCode) {
+        this.sendSignaling({
+          type: 'mirror_answer',
+          roomCode: this.roomCode,
+          sdp: {
+            type: pc.localDescription.type,
+            sdp: pc.localDescription.sdp,
+          },
+        });
+      }
+    } catch {
+      this.closeMirror();
     }
   }
 
@@ -389,5 +472,19 @@ export class IpadRtcClient {
       this.pc = null;
     }
     this.pendingIce = [];
+  }
+
+  private closeMirror(notifyNull = true): void {
+    if (this.mirrorPc) {
+      this.mirrorPc.onicecandidate = null;
+      this.mirrorPc.ontrack = null;
+      this.mirrorPc.onconnectionstatechange = null;
+      this.mirrorPc.close();
+      this.mirrorPc = null;
+    }
+    this.mirrorPendingIce = [];
+    if (notifyNull) {
+      this.callbacks.onMirrorStream(null);
+    }
   }
 }

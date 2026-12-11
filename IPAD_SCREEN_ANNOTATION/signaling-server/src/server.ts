@@ -227,6 +227,10 @@ function handleMessage(ws: WebSocket, raw: string): void {
     case 'rtc_offer':
     case 'rtc_answer':
     case 'rtc_ice_candidate':
+    case 'mirror_offer':
+    case 'mirror_answer':
+    case 'mirror_ice_candidate':
+    case 'mirror_stop':
     case 'relay_data': {
       if (!meta.roomCode || !meta.role) {
         sendJson(ws, {
@@ -259,6 +263,14 @@ function handleMessage(ws: WebSocket, raw: string): void {
         sendJson(peer, { type: 'rtc_answer', sdp: msg.sdp });
       } else if (msg.type === 'rtc_ice_candidate') {
         sendJson(peer, { type: 'rtc_ice_candidate', candidate: msg.candidate });
+      } else if (msg.type === 'mirror_offer') {
+        sendJson(peer, { type: 'mirror_offer', sdp: msg.sdp });
+      } else if (msg.type === 'mirror_answer') {
+        sendJson(peer, { type: 'mirror_answer', sdp: msg.sdp });
+      } else if (msg.type === 'mirror_ice_candidate') {
+        sendJson(peer, { type: 'mirror_ice_candidate', candidate: msg.candidate });
+      } else if (msg.type === 'mirror_stop') {
+        sendJson(peer, { type: 'mirror_stop' });
       } else if (msg.type === 'relay_data') {
         sendJson(peer, { type: 'relay_data', from: meta.role, payload: msg.payload });
       }

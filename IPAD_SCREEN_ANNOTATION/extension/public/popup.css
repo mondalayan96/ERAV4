@@ -17,7 +17,7 @@
 
 body {
   margin: 0;
-  width: 372px;
+  width: 392px;
   background: var(--bg);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto,
@@ -28,7 +28,7 @@ body {
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 .header {
@@ -122,25 +122,26 @@ body {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 12px;
+  padding: 11px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .qr-box {
-  width: 128px;
-  height: 128px;
+  width: 148px;
+  height: 148px;
+  padding: 4px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: #ffffff;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  overflow: hidden;
 }
 
 #qr-canvas {
-  width: 124px;
-  height: 124px;
+  width: 138px !important;
+  height: 138px !important;
   display: block;
 }
 
@@ -168,9 +169,9 @@ body {
 
 .room-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--ink);
 }
 
@@ -256,6 +257,11 @@ body {
   display: block;
   font-size: 10.5px;
   color: var(--muted);
+}
+
+.utility-row {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .settings {

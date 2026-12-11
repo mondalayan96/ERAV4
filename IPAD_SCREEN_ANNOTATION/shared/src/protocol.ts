@@ -9,7 +9,9 @@ export type ConnectionStatus =
 
 export type TransportKind = 'none' | 'webrtc' | 'websocket';
 
-export type DrawTool = 'pen' | 'highlighter' | 'laser' | 'eraser';
+export type ShapeTool = 'line' | 'arrow' | 'rect' | 'ellipse';
+
+export type DrawTool = 'pen' | 'highlighter' | 'laser' | 'eraser' | ShapeTool;
 
 export type EraserMode = 'segment' | 'stroke';
 
@@ -29,6 +31,59 @@ export const FADE_DURATION_OPTIONS_MS = [2000, 4000, 6000] as const;
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
+export const DEFAULT_PAGE_ID = 'page_1';
+
+export type CodeLanguage =
+  | 'auto'
+  | 'typescript'
+  | 'javascript'
+  | 'python'
+  | 'cpp'
+  | 'java'
+  | 'sql'
+  | 'json'
+  | 'html'
+  | 'css'
+  | 'bash'
+  | 'text';
+
+export interface BoardPage {
+  id: string;
+  title: string;
+}
+
+export interface BoardImageItem {
+  kind: 'image';
+  id: string;
+  pageId: string;
+  /** Normalized 0..1 relative to Active Viewport Frame */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  dataUrl: string;
+  naturalWidth: number;
+  naturalHeight: number;
+  createdAt: number;
+}
+
+export interface BoardCodeItem {
+  kind: 'code';
+  id: string;
+  pageId: string;
+  /** Normalized 0..1 relative to Active Viewport Frame */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  code: string;
+  language: Exclude<CodeLanguage, 'auto'>;
+  theme: 'dark' | 'light';
+  fontSizeRef: number;
+  createdAt: number;
+}
+
+export type BoardItem = BoardImageItem | BoardCodeItem;
 
 export interface StrokePoint {
   /** Normalized X coordinate (0..1) relative to Active Viewport Frame */
@@ -58,6 +113,7 @@ export interface StrokeStyle {
 
 export interface SerializedStroke {
   id: string;
+  pageId: string;
   style: StrokeStyle;
   points: StrokePoint[];
   createdAt: number;
@@ -92,12 +148,18 @@ export type AnnotationMessage =
   | {
       type: 'stroke_start';
       strokeId: string;
+      pageId?: string;
       style: StrokeStyle;
       point: StrokePoint;
       createdAt: number;
     }
   | {
       type: 'stroke_points';
+      strokeId: string;
+      points: StrokePoint[];
+    }
+  | {
+      type: 'stroke_replace_points';
       strokeId: string;
       points: StrokePoint[];
     }
@@ -128,6 +190,34 @@ export type AnnotationMessage =
       type: 'redo';
     }
   | {
+      type: 'item_add';
+      item: BoardItem;
+    }
+  | {
+      type: 'item_update';
+      itemId: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }
+  | {
+      type: 'item_remove';
+      itemId: string;
+    }
+  | {
+      type: 'page_create';
+      page: BoardPage;
+    }
+  | {
+      type: 'page_select';
+      pageId: string;
+    }
+  | {
+      type: 'page_delete';
+      pageId: string;
+    }
+  | {
       type: 'ink_config';
       config: InkConfig;
     }
@@ -154,6 +244,9 @@ export type AnnotationMessage =
   | {
       type: 'sync_state_response';
       strokes: SerializedStroke[];
+      items: BoardItem[];
+      pages: BoardPage[];
+      activePageId: string;
       inkConfig: InkConfig;
       locked: boolean;
     }
@@ -193,6 +286,25 @@ export type ClientSignalingMessage =
       type: 'rtc_ice_candidate';
       roomCode: string;
       candidate: RtcIceCandidate;
+    }
+  | {
+      type: 'mirror_offer';
+      roomCode: string;
+      sdp: RtcSessionDesc;
+    }
+  | {
+      type: 'mirror_answer';
+      roomCode: string;
+      sdp: RtcSessionDesc;
+    }
+  | {
+      type: 'mirror_ice_candidate';
+      roomCode: string;
+      candidate: RtcIceCandidate;
+    }
+  | {
+      type: 'mirror_stop';
+      roomCode: string;
     }
   | {
       type: 'relay_data';
@@ -238,6 +350,21 @@ export type ServerSignalingMessage =
   | {
       type: 'rtc_ice_candidate';
       candidate: RtcIceCandidate;
+    }
+  | {
+      type: 'mirror_offer';
+      sdp: RtcSessionDesc;
+    }
+  | {
+      type: 'mirror_answer';
+      sdp: RtcSessionDesc;
+    }
+  | {
+      type: 'mirror_ice_candidate';
+      candidate: RtcIceCandidate;
+    }
+  | {
+      type: 'mirror_stop';
     }
   | {
       type: 'relay_data';

@@ -1,10 +1,13 @@
 import './styles.css';
 import {
   AnnotationMessage,
+  CodeLanguage,
   ConnectionStatus,
   StrokeEngine,
   TransportKind,
+  formatCode,
   isValidRoomCode,
+  looksLikeCode,
   normalizeRoomCode,
 } from '@inkbridge/shared';
 import { IpadCanvasView } from './canvas-view';
@@ -17,7 +20,6 @@ const STORAGE_ROOM_KEY = 'inkbridge_last_room';
 function defaultServerWsUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.hostname || 'localhost';
-  // If served directly from signaling server (8787 or custom), reuse port; if Vite 5173, target 8787
   const port =
     window.location.port && window.location.port !== '5173'
       ? window.location.port
@@ -39,6 +41,7 @@ class IpadApp {
   private statusDetail = '';
   private errorBanner = '';
   private toastTimer: number | null = null;
+  private hasMirrorStream = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -58,6 +61,14 @@ class IpadApp {
         this.updateStatusUi();
       },
       onMessage: (msg) => this.handleIncomingMessage(msg),
+      onMirrorStream: (stream) => {
+        this.hasMirrorStream = Boolean(stream);
+        this.canvasView?.setMirrorStream(stream);
+        this.updateMirrorHudBtn();
+        if (stream) {
+          this.showToast('Laptop screen mirror active', false);
+        }
+      },
       onError: (message) => {
         this.errorBanner = message;
         this.showToast(message, false);
@@ -67,6 +78,31 @@ class IpadApp {
           errEl.hidden = false;
         }
       },
+    });
+
+    window.addEventListener('paste', async (e) => {
+      if (!this.canvasView) return;
+      const modal = this.root.querySelector<HTMLElement>('#ipad-code-modal');
+      if (modal && !modal.hidden) return;
+
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            await this.canvasView.insertImageBlob(blob);
+            return;
+          }
+        }
+      }
+      const text = e.clipboardData?.getData('text/plain');
+      if (text && looksLikeCode(text)) {
+        e.preventDefault();
+        const { formatted, language } = formatCode(text, 'auto');
+        this.canvasView.insertCodeCard(formatted, language, 'dark');
+      }
     });
 
     if (paramRoom && isValidRoomCode(normalizeRoomCode(paramRoom))) {
@@ -219,6 +255,7 @@ class IpadApp {
             </span>
           </div>
           <div class="hud-right">
+            <button class="hud-btn is-mirror" id="btn-mirror-toggle" hidden>📺 Mirror On</button>
             <button class="hud-btn" id="btn-leave">Disconnect</button>
           </div>
         </header>
@@ -229,11 +266,46 @@ class IpadApp {
           </div>
         </main>
 
+        <input type="file" id="ipad-file-input" accept="image/*" hidden />
+
+        <div class="ipad-modal-backdrop" id="ipad-code-modal" hidden>
+          <div class="ipad-modal-card">
+            <div class="ipad-modal-head">
+              <h3>Insert Formatted Code</h3>
+              <button class="hud-btn" id="ipad-code-close">✕</button>
+            </div>
+            <div class="ipad-modal-controls">
+              <select id="ipad-code-lang">
+                <option value="auto">Auto Detect</option>
+                <option value="python">Python</option>
+                <option value="typescript">TypeScript</option>
+                <option value="javascript">JavaScript</option>
+                <option value="cpp">C++</option>
+                <option value="java">Java</option>
+                <option value="sql">SQL</option>
+                <option value="json">JSON</option>
+                <option value="bash">Bash</option>
+              </select>
+              <select id="ipad-code-theme">
+                <option value="dark">Dark Card</option>
+                <option value="light">Light Card</option>
+              </select>
+              <button class="hud-btn" id="ipad-code-format">✨ Format</button>
+            </div>
+            <textarea id="ipad-code-textarea" spellcheck="false" placeholder="Paste or type code..."></textarea>
+            <div class="ipad-modal-foot">
+              <button class="hud-btn" id="ipad-code-cancel">Cancel</button>
+              <button class="hud-btn is-primary" id="ipad-code-insert">Insert Card</button>
+            </div>
+          </div>
+        </div>
+
         <div class="toast-slot" id="toast-slot" hidden></div>
       </div>
     `;
 
     const stage = this.root.querySelector<HTMLElement>('#canvas-stage')!;
+    const fileInput = this.root.querySelector<HTMLInputElement>('#ipad-file-input')!;
 
     this.canvasView = new IpadCanvasView({
       container: stage,
@@ -241,6 +313,16 @@ class IpadApp {
       onEmit: (msg) => this.rtc.send(msg),
       onHistoryChange: () => this.syncToolbarState(),
     });
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = '';
+      if (file) {
+        await this.canvasView?.insertImageBlob(file);
+      }
+    });
+
+    this.bindCodeModal();
 
     this.toolbar = new FloatingToolbar(
       this.root.querySelector<HTMLElement>('.workspace-shell')!,
@@ -274,7 +356,7 @@ class IpadApp {
             this.rtc.send({ type: 'clear_canvas', clearId });
             this.canvasView?.markDirty();
             this.syncToolbarState();
-            this.showToast('Canvas cleared', true);
+            this.showToast('Page cleared', true);
           }
         },
         onToggleLock: () => {
@@ -282,15 +364,110 @@ class IpadApp {
           this.canvasView?.setLocked(next);
           this.syncToolbarState();
         },
+        onPickImage: () => {
+          fileInput.click();
+        },
+        onOpenCodeModal: () => {
+          const modal = this.root.querySelector<HTMLElement>('#ipad-code-modal');
+          const ta = this.root.querySelector<HTMLTextAreaElement>('#ipad-code-textarea');
+          if (modal && ta) {
+            ta.value = '';
+            modal.hidden = false;
+            ta.focus();
+          }
+        },
+        onPrevPage: () => {
+          const pages = this.engine.getPages();
+          const idx = pages.findIndex((p) => p.id === this.engine.getActivePageId());
+          if (idx > 0) {
+            const pageId = pages[idx - 1].id;
+            this.engine.selectPage(pageId);
+            this.rtc.send({ type: 'page_select', pageId });
+            this.canvasView?.markDirty();
+            this.syncToolbarState();
+          }
+        },
+        onNextPage: () => {
+          const pages = this.engine.getPages();
+          const idx = pages.findIndex((p) => p.id === this.engine.getActivePageId());
+          if (idx >= 0 && idx < pages.length - 1) {
+            const pageId = pages[idx + 1].id;
+            this.engine.selectPage(pageId);
+            this.rtc.send({ type: 'page_select', pageId });
+            this.canvasView?.markDirty();
+            this.syncToolbarState();
+          }
+        },
+        onAddPage: () => {
+          const pages = this.engine.getPages();
+          const page = {
+            id: `pg_${Date.now().toString(36)}`,
+            title: `Page ${pages.length + 1}`,
+          };
+          this.engine.createPage(page);
+          this.rtc.send({ type: 'page_create', page });
+          this.canvasView?.markDirty();
+          this.syncToolbarState();
+        },
       }
     );
+
+    this.root.querySelector('#btn-mirror-toggle')?.addEventListener('click', () => {
+      if (!this.canvasView) return;
+      this.canvasView.setMirrorVisible(!this.canvasView.isMirrorShowing());
+      this.updateMirrorHudBtn();
+    });
 
     this.root.querySelector('#btn-leave')?.addEventListener('click', () => {
       this.leaveRoom();
     });
 
     this.updateStatusUi();
+    this.updateMirrorHudBtn();
     this.syncToolbarState();
+  }
+
+  private bindCodeModal(): void {
+    const modal = this.root.querySelector<HTMLElement>('#ipad-code-modal')!;
+    const langSel = this.root.querySelector<HTMLSelectElement>('#ipad-code-lang')!;
+    const themeSel = this.root.querySelector<HTMLSelectElement>('#ipad-code-theme')!;
+    const textarea = this.root.querySelector<HTMLTextAreaElement>('#ipad-code-textarea')!;
+
+    this.root.querySelector('#ipad-code-close')?.addEventListener('click', () => {
+      modal.hidden = true;
+    });
+    this.root.querySelector('#ipad-code-cancel')?.addEventListener('click', () => {
+      modal.hidden = true;
+    });
+    this.root.querySelector('#ipad-code-format')?.addEventListener('click', () => {
+      const { formatted, language } = formatCode(
+        textarea.value,
+        langSel.value as CodeLanguage
+      );
+      textarea.value = formatted;
+      langSel.value = language;
+    });
+    this.root.querySelector('#ipad-code-insert')?.addEventListener('click', () => {
+      const { formatted, language } = formatCode(
+        textarea.value,
+        langSel.value as CodeLanguage
+      );
+      if (!formatted) return;
+      this.canvasView?.insertCodeCard(
+        formatted,
+        language,
+        themeSel.value as 'dark' | 'light'
+      );
+      modal.hidden = true;
+    });
+  }
+
+  private updateMirrorHudBtn(): void {
+    const btn = this.root.querySelector<HTMLButtonElement>('#btn-mirror-toggle');
+    if (!btn) return;
+    btn.hidden = !this.hasMirrorStream;
+    const showing = this.canvasView?.isMirrorShowing() ?? false;
+    btn.textContent = showing ? '📺 Mirror On' : '📺 Mirror Hidden';
   }
 
   private teardownWorkspace(): void {
@@ -307,12 +484,20 @@ class IpadApp {
       lockBanner.hidden = !locked;
     }
 
+    const pages = this.engine.getPages();
+    const pageIndex = Math.max(
+      0,
+      pages.findIndex((p) => p.id === this.engine.getActivePageId())
+    );
+
     this.toolbar?.update({
       toolState: this.canvasView?.getToolState(),
       inkConfig: this.engine.getInkConfig(),
       locked,
       canUndo: this.engine.canUndo(),
       canRedo: this.engine.canRedo(),
+      pageIndex,
+      pageCount: pages.length,
     });
   }
 

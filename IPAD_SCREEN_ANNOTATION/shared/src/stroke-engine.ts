@@ -1,10 +1,17 @@
+import { CodeTokenKind, tokenizeCodeLine } from './code-formatter.js';
 import {
   AnnotationMessage,
+  BoardCodeItem,
+  BoardImageItem,
+  BoardItem,
+  BoardPage,
   DEFAULT_INK_CONFIG,
+  DEFAULT_PAGE_ID,
   EraserMode,
   InkConfig,
   LaserCursorState,
   SerializedStroke,
+  ShapeTool,
   StrokePoint,
   StrokeStyle,
 } from './protocol.js';
@@ -18,8 +25,15 @@ export interface Canvas2DContextLike {
   lineTo(x: number, y: number): void;
   quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void;
   arc(x: number, y: number, radius: number, startAngle: number, endAngle: number): void;
+  roundRect(x: number, y: number, w: number, h: number, radii?: number | number[]): void;
+  clip(): void;
   stroke(): void;
   fill(): void;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  strokeRect(x: number, y: number, w: number, h: number): void;
+  fillText(text: string, x: number, y: number): void;
+  measureText(text: string): { width: number };
+  drawImage(image: any, dx: number, dy: number, dw: number, dh: number): void;
   strokeStyle: string | object;
   fillStyle: string | object;
   lineWidth: number;
@@ -28,6 +42,20 @@ export interface Canvas2DContextLike {
   globalAlpha: number;
   shadowColor: string;
   shadowBlur: number;
+  shadowOffsetY: number;
+  font: string;
+  textBaseline: 'top' | 'hanging' | 'middle' | 'alphabetic' | 'ideographic' | 'bottom';
+  textAlign: 'left' | 'right' | 'center' | 'start' | 'end';
+}
+
+export interface RenderOptions {
+  resolveImage?: (item: BoardImageItem) => object | null;
+  selectedItemId?: string | null;
+}
+
+interface HistorySnapshot {
+  strokes: SerializedStroke[];
+  items: BoardItem[];
 }
 
 const MAX_UNDO_HISTORY = 60;
@@ -37,6 +65,7 @@ const SUBDIVIDE_STEP = 0.008;
 function cloneStroke(stroke: SerializedStroke): SerializedStroke {
   return {
     id: stroke.id,
+    pageId: stroke.pageId,
     style: { ...stroke.style },
     points: stroke.points.map((pt) => ({ ...pt })),
     createdAt: stroke.createdAt,
@@ -46,6 +75,14 @@ function cloneStroke(stroke: SerializedStroke): SerializedStroke {
 
 function cloneStrokes(strokes: SerializedStroke[]): SerializedStroke[] {
   return strokes.map(cloneStroke);
+}
+
+function cloneItem(item: BoardItem): BoardItem {
+  return { ...item };
+}
+
+function cloneItems(items: BoardItem[]): BoardItem[] {
+  return items.map(cloneItem);
 }
 
 function distSqPointToSegment(
@@ -142,12 +179,89 @@ function subdivideStrokePoints(
   return out;
 }
 
+/**
+ * Generates clean normalized StrokePoints for quick geometric shapes & arrows.
+ */
+export function buildShapePoints(
+  shape: ShapeTool,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  aspectRatio: number
+): StrokePoint[] {
+  if (shape === 'line') {
+    return [
+      { x: start.x, y: start.y, t: 0 },
+      { x: end.x, y: end.y, t: 10 },
+    ];
+  }
+
+  if (shape === 'rect') {
+    return [
+      { x: start.x, y: start.y, t: 0 },
+      { x: end.x, y: start.y, t: 5 },
+      { x: end.x, y: end.y, t: 10 },
+      { x: start.x, y: end.y, t: 15 },
+      { x: start.x, y: start.y, t: 20 },
+    ];
+  }
+
+  if (shape === 'ellipse') {
+    const cx = (start.x + end.x) / 2;
+    const cy = (start.y + end.y) / 2;
+    const rx = Math.abs(end.x - start.x) / 2;
+    const ry = Math.abs(end.y - start.y) / 2;
+    const steps = 36;
+    const pts: StrokePoint[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const angle = (i / steps) * Math.PI * 2;
+      pts.push({
+        x: cx + Math.cos(angle) * rx,
+        y: cy + Math.sin(angle) * ry,
+        t: i,
+      });
+    }
+    return pts;
+  }
+
+  // Arrow: shaft + two angled head barbs in aspect-corrected space
+  const dx = (end.x - start.x) * aspectRatio;
+  const dy = end.y - start.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.005) {
+    return [
+      { x: start.x, y: start.y, t: 0 },
+      { x: end.x, y: end.y, t: 10 },
+    ];
+  }
+
+  const headLen = Math.min(0.032, len * 0.32);
+  const angle = Math.atan2(dy, dx);
+  const wing = Math.PI / 6.5;
+
+  const leftX = end.x - (Math.cos(angle - wing) * headLen) / aspectRatio;
+  const leftY = end.y - Math.sin(angle - wing) * headLen;
+  const rightX = end.x - (Math.cos(angle + wing) * headLen) / aspectRatio;
+  const rightY = end.y - Math.sin(angle + wing) * headLen;
+
+  return [
+    { x: start.x, y: start.y, t: 0 },
+    { x: end.x, y: end.y, t: 5 },
+    { x: leftX, y: leftY, t: 10 },
+    { x: end.x, y: end.y, t: 15 },
+    { x: rightX, y: rightY, t: 20 },
+  ];
+}
+
 export class StrokeEngine {
   private strokes: SerializedStroke[] = [];
+  private items: BoardItem[] = [];
+  private pages: BoardPage[] = [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }];
+  private activePageId = DEFAULT_PAGE_ID;
+
   private activeStrokes = new Map<string, SerializedStroke>();
-  private undoStack: SerializedStroke[][] = [];
-  private redoStack: SerializedStroke[][] = [];
-  private pendingErase: { eraseId: string; snapshot: SerializedStroke[]; changed: boolean } | null =
+  private undoStack: HistorySnapshot[] = [];
+  private redoStack: HistorySnapshot[] = [];
+  private pendingErase: { eraseId: string; snapshot: HistorySnapshot; changed: boolean } | null =
     null;
   private inkConfig: InkConfig = { ...DEFAULT_INK_CONFIG };
   private locked = false;
@@ -190,6 +304,22 @@ export class StrokeEngine {
     return { ...this.laserCursor };
   }
 
+  getPages(): BoardPage[] {
+    return this.pages.map((p) => ({ ...p }));
+  }
+
+  getActivePageId(): string {
+    return this.activePageId;
+  }
+
+  getActiveItems(): BoardItem[] {
+    return this.items.filter((it) => it.pageId === this.activePageId);
+  }
+
+  getAllItemsSnapshot(): BoardItem[] {
+    return cloneItems(this.items);
+  }
+
   canUndo(): boolean {
     return this.undoStack.length > 0;
   }
@@ -199,14 +329,27 @@ export class StrokeEngine {
   }
 
   getAllStrokes(): SerializedStroke[] {
-    return [...this.strokes, ...Array.from(this.activeStrokes.values())];
+    const active = Array.from(this.activeStrokes.values()).filter(
+      (s) => s.pageId === this.activePageId
+    );
+    return [
+      ...this.strokes.filter((s) => s.pageId === this.activePageId),
+      ...active,
+    ];
   }
 
   getCommittedStrokesSnapshot(): SerializedStroke[] {
     return cloneStrokes(this.strokes);
   }
 
-  private pushUndoSnapshot(snapshot: SerializedStroke[]): void {
+  private captureSnapshot(): HistorySnapshot {
+    return {
+      strokes: cloneStrokes(this.strokes),
+      items: cloneItems(this.items),
+    };
+  }
+
+  private pushUndoSnapshot(snapshot: HistorySnapshot): void {
     this.undoStack.push(snapshot);
     if (this.undoStack.length > MAX_UNDO_HISTORY) {
       this.undoStack.shift();
@@ -218,7 +361,8 @@ export class StrokeEngine {
     strokeId: string,
     style: StrokeStyle,
     point: StrokePoint,
-    createdAt: number
+    createdAt: number,
+    pageId = this.activePageId
   ): void {
     const resolvedStyle: StrokeStyle = {
       ...style,
@@ -229,6 +373,7 @@ export class StrokeEngine {
     };
     const stroke: SerializedStroke = {
       id: strokeId,
+      pageId,
       style: resolvedStyle,
       points: [{ ...point }],
       createdAt,
@@ -245,17 +390,85 @@ export class StrokeEngine {
     }
   }
 
+  replaceStrokePoints(strokeId: string, points: StrokePoint[]): void {
+    const active = this.activeStrokes.get(strokeId);
+    if (!active) return;
+    active.points = points.map((pt) => ({ ...pt }));
+  }
+
   endStroke(strokeId: string, completedAt: number): void {
     const active = this.activeStrokes.get(strokeId);
     if (!active) return;
     this.activeStrokes.delete(strokeId);
     active.completedAt = completedAt;
 
-    // Laser trails should not pollute the undo stack
     if (active.style.tool !== 'laser') {
-      this.pushUndoSnapshot(cloneStrokes(this.strokes));
+      this.pushUndoSnapshot(this.captureSnapshot());
     }
     this.strokes.push(active);
+  }
+
+  addItem(item: BoardItem): void {
+    this.pushUndoSnapshot(this.captureSnapshot());
+    this.items.push(cloneItem(item));
+  }
+
+  updateItemBounds(itemId: string, x: number, y: number, width: number, height: number): boolean {
+    const idx = this.items.findIndex((it) => it.id === itemId);
+    if (idx === -1) return false;
+    this.items[idx] = { ...this.items[idx], x, y, width, height };
+    return true;
+  }
+
+  removeItem(itemId: string): boolean {
+    const exists = this.items.some((it) => it.id === itemId);
+    if (!exists) return false;
+    this.pushUndoSnapshot(this.captureSnapshot());
+    this.items = this.items.filter((it) => it.id !== itemId);
+    return true;
+  }
+
+  hitTestItem(normX: number, normY: number): BoardItem | null {
+    const active = this.getActiveItems();
+    for (let i = active.length - 1; i >= 0; i--) {
+      const it = active[i];
+      if (
+        normX >= it.x &&
+        normX <= it.x + it.width &&
+        normY >= it.y &&
+        normY <= it.y + it.height
+      ) {
+        return it;
+      }
+    }
+    return null;
+  }
+
+  createPage(page: BoardPage): void {
+    if (!this.pages.some((p) => p.id === page.id)) {
+      this.pages.push({ ...page });
+    }
+    this.activePageId = page.id;
+  }
+
+  selectPage(pageId: string): boolean {
+    if (!this.pages.some((p) => p.id === pageId)) return false;
+    this.activePageId = pageId;
+    return true;
+  }
+
+  deletePage(pageId: string): boolean {
+    if (this.pages.length <= 1) return false;
+    const idx = this.pages.findIndex((p) => p.id === pageId);
+    if (idx === -1) return false;
+    this.pushUndoSnapshot(this.captureSnapshot());
+    this.pages.splice(idx, 1);
+    this.strokes = this.strokes.filter((s) => s.pageId !== pageId);
+    this.items = this.items.filter((it) => it.pageId !== pageId);
+    if (this.activePageId === pageId) {
+      this.activePageId = this.pages[Math.max(0, idx - 1)].id;
+    }
+    return true;
   }
 
   applyEraseStep(
@@ -269,7 +482,7 @@ export class StrokeEngine {
     if (!this.pendingErase || this.pendingErase.eraseId !== eraseId) {
       this.pendingErase = {
         eraseId,
-        snapshot: cloneStrokes(this.strokes),
+        snapshot: this.captureSnapshot(),
         changed: false,
       };
     }
@@ -279,7 +492,7 @@ export class StrokeEngine {
     let stepChanged = false;
 
     for (const stroke of this.strokes) {
-      if (stroke.style.tool === 'laser') {
+      if (stroke.pageId !== this.activePageId || stroke.style.tool === 'laser') {
         nextStrokes.push(stroke);
         continue;
       }
@@ -303,7 +516,6 @@ export class StrokeEngine {
           nextStrokes.push(stroke);
         }
       } else {
-        // Segment mode: split stroke around erased region
         const dense = subdivideStrokePoints(stroke.points, this.aspectRatio);
         const keptChunks: StrokePoint[][] = [];
         let currentChunk: StrokePoint[] = [];
@@ -331,6 +543,7 @@ export class StrokeEngine {
           keptChunks.forEach((chunk, idx) => {
             nextStrokes.push({
               id: `${stroke.id}__${eraseId}_${idx}`,
+              pageId: stroke.pageId,
               style: { ...stroke.style },
               points: chunk,
               createdAt: stroke.createdAt,
@@ -358,12 +571,21 @@ export class StrokeEngine {
   }
 
   clearCanvas(): boolean {
-    if (this.strokes.length === 0 && this.activeStrokes.size === 0) {
+    const hasActiveStrokes =
+      this.strokes.some((s) => s.pageId === this.activePageId) ||
+      Array.from(this.activeStrokes.values()).some((s) => s.pageId === this.activePageId);
+    const hasActiveItems = this.items.some((it) => it.pageId === this.activePageId);
+    if (!hasActiveStrokes && !hasActiveItems) {
       return false;
     }
-    this.pushUndoSnapshot(cloneStrokes(this.strokes));
-    this.strokes = [];
-    this.activeStrokes.clear();
+    this.pushUndoSnapshot(this.captureSnapshot());
+    this.strokes = this.strokes.filter((s) => s.pageId !== this.activePageId);
+    this.items = this.items.filter((it) => it.pageId !== this.activePageId);
+    for (const [id, st] of this.activeStrokes.entries()) {
+      if (st.pageId === this.activePageId) {
+        this.activeStrokes.delete(id);
+      }
+    }
     this.pendingErase = null;
     return true;
   }
@@ -371,8 +593,9 @@ export class StrokeEngine {
   undo(): boolean {
     if (this.undoStack.length === 0) return false;
     const prev = this.undoStack.pop()!;
-    this.redoStack.push(cloneStrokes(this.strokes));
-    this.strokes = prev;
+    this.redoStack.push(this.captureSnapshot());
+    this.strokes = prev.strokes;
+    this.items = prev.items;
     this.pendingErase = null;
     return true;
   }
@@ -380,8 +603,9 @@ export class StrokeEngine {
   redo(): boolean {
     if (this.redoStack.length === 0) return false;
     const next = this.redoStack.pop()!;
-    this.undoStack.push(cloneStrokes(this.strokes));
-    this.strokes = next;
+    this.undoStack.push(this.captureSnapshot());
+    this.strokes = next.strokes;
+    this.items = next.items;
     this.pendingErase = null;
     return true;
   }
@@ -389,9 +613,19 @@ export class StrokeEngine {
   replaceState(
     strokes: SerializedStroke[],
     inkConfig: InkConfig,
-    locked: boolean
+    locked: boolean,
+    items: BoardItem[] = [],
+    pages: BoardPage[] = [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
+    activePageId = DEFAULT_PAGE_ID
   ): void {
-    this.strokes = cloneStrokes(strokes);
+    this.strokes = cloneStrokes(
+      strokes.map((s) => ({ ...s, pageId: s.pageId || DEFAULT_PAGE_ID }))
+    );
+    this.items = cloneItems(items);
+    this.pages = pages.length > 0 ? pages.map((p) => ({ ...p })) : [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }];
+    this.activePageId = this.pages.some((p) => p.id === activePageId)
+      ? activePageId
+      : this.pages[0].id;
     this.activeStrokes.clear();
     this.undoStack = [];
     this.redoStack = [];
@@ -403,10 +637,19 @@ export class StrokeEngine {
   applyMessage(msg: AnnotationMessage, now = Date.now()): boolean {
     switch (msg.type) {
       case 'stroke_start':
-        this.startStroke(msg.strokeId, msg.style, msg.point, msg.createdAt);
+        this.startStroke(
+          msg.strokeId,
+          msg.style,
+          msg.point,
+          msg.createdAt,
+          msg.pageId ?? this.activePageId
+        );
         return true;
       case 'stroke_points':
         this.appendPoints(msg.strokeId, msg.points);
+        return true;
+      case 'stroke_replace_points':
+        this.replaceStrokePoints(msg.strokeId, msg.points);
         return true;
       case 'stroke_end':
         this.endStroke(msg.strokeId, msg.completedAt);
@@ -422,6 +665,20 @@ export class StrokeEngine {
         return this.undo();
       case 'redo':
         return this.redo();
+      case 'item_add':
+        this.addItem(msg.item);
+        return true;
+      case 'item_update':
+        return this.updateItemBounds(msg.itemId, msg.x, msg.y, msg.width, msg.height);
+      case 'item_remove':
+        return this.removeItem(msg.itemId);
+      case 'page_create':
+        this.createPage(msg.page);
+        return true;
+      case 'page_select':
+        return this.selectPage(msg.pageId);
+      case 'page_delete':
+        return this.deletePage(msg.pageId);
       case 'ink_config':
         this.setInkConfig(msg.config);
         return true;
@@ -441,28 +698,28 @@ export class StrokeEngine {
         this.setAspectRatio(msg.aspectRatio);
         return true;
       case 'sync_state_response':
-        this.replaceState(msg.strokes, msg.inkConfig, msg.locked);
+        this.replaceState(
+          msg.strokes,
+          msg.inkConfig,
+          msg.locked,
+          msg.items ?? [],
+          msg.pages ?? [{ id: DEFAULT_PAGE_ID, title: 'Page 1' }],
+          msg.activePageId ?? DEFAULT_PAGE_ID
+        );
         return true;
       default:
         return false;
     }
   }
 
-  /**
-   * Computes current stroke alpha (0..1) given auto-fade settings and current time.
-   * Returns 0 when stroke has fully expired.
-   */
   computeStrokeAlpha(stroke: SerializedStroke, now: number): number {
     const fadeMs = stroke.style.fadeDurationMs;
     if (fadeMs === null || fadeMs <= 0) {
       return stroke.style.opacity;
     }
-
-    // While actively drawing, keep stroke crisp; start countdown after completedAt
     if (stroke.completedAt === null) {
       return stroke.style.opacity;
     }
-
     const age = now - stroke.completedAt;
     if (age <= 0) return stroke.style.opacity;
     if (age >= fadeMs) return 0;
@@ -479,10 +736,6 @@ export class StrokeEngine {
     return stroke.style.opacity * Math.max(0, 1 - progress);
   }
 
-  /**
-   * Removes fully faded strokes from memory.
-   * Returns true if any strokes were removed or if fading animations are still active.
-   */
   pruneAndNeedsAnimation(now = Date.now()): { pruned: boolean; animating: boolean } {
     let pruned = false;
     let animating = false;
@@ -495,7 +748,9 @@ export class StrokeEngine {
           pruned = true;
           continue;
         }
-        animating = true;
+        if (stroke.pageId === this.activePageId) {
+          animating = true;
+        }
       }
       kept.push(stroke);
     }
@@ -506,7 +761,7 @@ export class StrokeEngine {
 
     if (this.activeStrokes.size > 0) {
       for (const s of this.activeStrokes.values()) {
-        if (s.style.fadeDurationMs !== null) {
+        if (s.style.fadeDurationMs !== null && s.pageId === this.activePageId) {
           animating = true;
           break;
         }
@@ -521,26 +776,49 @@ export class StrokeEngine {
   }
 }
 
-/**
- * Renders all strokes + live laser cursor from a StrokeEngine onto a 2D canvas context
- * within the given ViewportRect.
- */
 export function renderStrokeEngine(
   ctx: Canvas2DContextLike,
   engine: StrokeEngine,
   frame: ViewportRect,
-  now = Date.now()
+  now = Date.now(),
+  options?: RenderOptions
 ): void {
-  const strokes = engine.getAllStrokes();
   const unitScale = Math.max(1, frame.height) / 1000;
 
+  // 1. Render board items (pasted screenshots + formatted code cards) underneath ink
+  const items = engine.getActiveItems();
+  for (const item of items) {
+    if (item.kind === 'image') {
+      drawImageItem(ctx, item, frame, options);
+    } else if (item.kind === 'code') {
+      drawCodeItem(ctx, item, frame, unitScale);
+    }
+
+    if (options?.selectedItemId === item.id) {
+      const ix = frame.x + item.x * frame.width;
+      const iy = frame.y + item.y * frame.height;
+      const iw = item.width * frame.width;
+      const ih = item.height * frame.height;
+      ctx.save();
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ix, iy, iw, ih);
+      // Bottom-right resize handle
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(ix + iw - 8, iy + ih - 8, 12, 12);
+      ctx.restore();
+    }
+  }
+
+  // 2. Render ink strokes on active page
+  const strokes = engine.getAllStrokes();
   for (const stroke of strokes) {
     const alpha = engine.computeStrokeAlpha(stroke, now);
     if (alpha <= 0.005 || stroke.points.length === 0) continue;
-
     drawStroke(ctx, stroke, frame, unitScale, alpha);
   }
 
+  // 3. Render live laser pointer dot
   const laser = engine.getLaserCursor();
   if (laser.active && now - laser.updatedAt < 4000) {
     const lx = frame.x + laser.x * frame.width;
@@ -564,6 +842,168 @@ export function renderStrokeEngine(
     ctx.fill();
     ctx.restore();
   }
+}
+
+function drawImageItem(
+  ctx: Canvas2DContextLike,
+  item: BoardImageItem,
+  frame: ViewportRect,
+  options?: RenderOptions
+): void {
+  const x = frame.x + item.x * frame.width;
+  const y = frame.y + item.y * frame.height;
+  const w = item.width * frame.width;
+  const h = item.height * frame.height;
+  const img = options?.resolveImage?.(item);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.clip();
+  if (img) {
+    ctx.drawImage(img, x, y, w, h);
+  } else {
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(x, y, w, h);
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.15)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.stroke();
+  ctx.restore();
+}
+
+const DARK_TOKEN_COLORS: Record<CodeTokenKind, string> = {
+  plain: '#e2e8f0',
+  keyword: '#c084fc',
+  string: '#86efac',
+  number: '#fdba74',
+  comment: '#64748b',
+  type: '#38bdf8',
+  function: '#60a5fa',
+  operator: '#94a3b8',
+};
+
+const LIGHT_TOKEN_COLORS: Record<CodeTokenKind, string> = {
+  plain: '#0f172a',
+  keyword: '#7c3aed',
+  string: '#15803d',
+  number: '#c2410c',
+  comment: '#94a3b8',
+  type: '#0284c7',
+  function: '#2563eb',
+  operator: '#475569',
+};
+
+function drawCodeItem(
+  ctx: Canvas2DContextLike,
+  item: BoardCodeItem,
+  frame: ViewportRect,
+  unitScale: number
+): void {
+  const x = frame.x + item.x * frame.width;
+  const y = frame.y + item.y * frame.height;
+  const w = item.width * frame.width;
+  const h = item.height * frame.height;
+  const isDark = item.theme === 'dark';
+
+  const headerH = Math.max(20, 26 * unitScale);
+  const fontSize = Math.max(9, item.fontSizeRef * unitScale);
+  const lineH = fontSize * 1.45;
+  const padX = Math.max(10, 14 * unitScale);
+  const gutterW = Math.max(24, 30 * unitScale);
+
+  // Card background & shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  ctx.fillStyle = isDark ? '#0f172a' : '#f8fafc';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.fill();
+  ctx.restore();
+
+  // Clip interior
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.clip();
+
+  // Title bar
+  ctx.fillStyle = isDark ? '#1e293b' : '#e2e8f0';
+  ctx.fillRect(x, y, w, headerH);
+
+  const dotR = Math.max(3, 4 * unitScale);
+  const dotY = y + headerH / 2;
+  const dotColors = ['#ef4444', '#f59e0b', '#10b981'];
+  dotColors.forEach((c, idx) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(x + padX + idx * dotR * 3.1, dotY, dotR, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.font = `600 ${Math.max(9, fontSize * 0.78)}px -apple-system, BlinkMacSystemFont, sans-serif`;
+  ctx.fillStyle = isDark ? '#94a3b8' : '#475569';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'right';
+  ctx.fillText(item.language.toUpperCase(), x + w - padX, dotY);
+
+  // Code lines with syntax highlighting & line numbers
+  ctx.font = `500 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+
+  const lines = item.code.split('\n');
+  const palette = isDark ? DARK_TOKEN_COLORS : LIGHT_TOKEN_COLORS;
+  const startY = y + headerH + Math.max(6, 10 * unitScale);
+
+  for (let idx = 0; idx < lines.length; idx++) {
+    const lineY = startY + idx * lineH;
+    if (lineY > y + h - 4) break;
+
+    // Line number
+    ctx.fillStyle = isDark ? '#475569' : '#94a3b8';
+    ctx.textAlign = 'right';
+    ctx.fillText(String(idx + 1), x + padX + gutterW - 8, lineY);
+
+    // Highlighted tokens
+    ctx.textAlign = 'left';
+    let cursorX = x + padX + gutterW;
+    const tokens = tokenizeCodeLine(lines[idx], item.language);
+    for (const tok of tokens) {
+      if (cursorX > x + w - 4) break;
+      ctx.fillStyle = palette[tok.kind];
+      ctx.fillText(tok.text, cursorX, lineY);
+      cursorX += ctx.measureText(tok.text).width;
+    }
+  }
+
+  ctx.restore();
+
+  // Subtle card border
+  ctx.save();
+  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawStroke(
@@ -602,7 +1042,6 @@ function drawStroke(
     return;
   }
 
-  // Use variable-width segments for pressure-sensitive pens, fast quadratic curve otherwise
   const hasVariablePressure =
     stroke.style.tool === 'pen' &&
     pts.some((pt) => pt.p !== undefined && Math.abs(pt.p - 0.5) > 0.03);
@@ -623,7 +1062,6 @@ function drawStroke(
     return;
   }
 
-  // Smooth pressure-modulated pen path
   let prevMidX = toX(pts[0].x);
   let prevMidY = toY(pts[0].y);
   for (let i = 1; i < pts.length; i++) {

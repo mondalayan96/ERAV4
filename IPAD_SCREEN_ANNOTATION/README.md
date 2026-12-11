@@ -75,6 +75,16 @@ npm run dev:ipad
 
 ---
 
+## Teaching & Annotation Features
+
+- **Transparent Click-Through Overlay:** Draw over slides, docs, or web apps while the webpage remains interactive (`pointer-events: none`).
+- **Mirror Laptop Screen to iPad (`📺 Mirror to iPad`):** Stream any Chrome tab, app window (VS Code, Keynote, PDF), or full screen via WebRTC video directly behind your iPad canvas so Apple Pencil annotations align pixel-for-pixel. *(Also includes quick AirPlay / USB-C QuickTime instructions if you want to mirror native Apple Notes or Notability.)*
+- **Smart Screenshot & Code Paste (`Cmd+V`):**
+  - On **Blank Whiteboard**, press `Cmd+V` (or drag & drop) to paste **screenshots/images** onto the board—syncs live to iPad, supports dragging/resizing/deleting, and exports in PNG snapshots.
+  - Paste **code** (`Cmd+V` or **`</> Code`** button on Laptop Whiteboard or iPad) to auto-detect language (`Python`, `TypeScript`, `JavaScript`, `C++`, `Java`, `SQL`, `JSON`, `HTML/CSS`, `Bash`), auto-format indentation/keywords, and render syntax-highlighted **Code Cards** you can annotate directly over.
+- **Quick Shapes & Arrows:** Draw crisp **Arrows (`↗`)**, **Lines (`╱`)**, **Boxes (`□`)**, and **Circles (`○`)** alongside freehand ink—all compatible with Precision Eraser and Undo.
+- **Multi-Page Lecture Deck:** Add and switch between pages (`Page 1/N`, `+ New Page`) without wiping previous boards.
+
 ## iPad Controls & Ink Modes
 
 - **Pen, Highlighter, Laser Pointer, Precision Eraser:** Smooth `PointerEvent` + `getCoalescedEvents()` rendering with Apple Pencil pressure support and local-first zero-lag drawing.

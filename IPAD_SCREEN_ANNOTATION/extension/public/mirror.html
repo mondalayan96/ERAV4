@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>InkBridge — Mirror Laptop Screen to iPad</title>
+    <link rel="stylesheet" href="mirror.css" />
+  </head>
+  <body>
+    <main class="mirror-shell">
+      <header class="mirror-header">
+        <div class="brand">
+          <div class="logo">IB</div>
+          <div>
+            <h1>Mirror Laptop Screen to iPad</h1>
+            <p>Stream slides, VS Code, or a browser tab behind your iPad drawing canvas</p>
+          </div>
+        </div>
+        <div class="badges">
+          <span class="pill" id="mirror-room">Room ------</span>
+          <span class="pill" id="mirror-status">Ready</span>
+        </div>
+      </header>
+
+      <section class="mirror-card">
+        <div class="preview-wrap">
+          <video id="mirror-preview" autoplay playsinline muted></video>
+          <div class="preview-empty" id="preview-empty">
+            <p>Click <strong>Start Screen Mirror</strong> below and pick any Chrome tab, app window (VS Code, Keynote, PDF), or screen.</p>
+            <p class="sub">Your iPad will show this live stream underneath your Apple Pencil so every mark aligns cleanly.</p>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="btn-start-mirror" class="btn primary">📺 Start Screen Mirror</button>
+          <button id="btn-stop-mirror" class="btn danger" hidden>⏹ Stop Mirroring</button>
+        </div>
+      </section>
+
+      <section class="notes-help">
+        <h2>Want to mirror native Apple Notes or Notability from iPad to Mac?</h2>
+        <p>iPadOS sandboxes native apps so Safari cannot capture Notability/Notes directly, but macOS supports native full-iPad mirroring in two zero-cost ways:</p>
+        <ul>
+          <li><strong>Wireless (AirPlay):</strong> On your iPad, swipe down <em>Control Center → Screen Mirroring</em> and select your Mac.</li>
+          <li><strong>Zero-Lag Wired (USB-C):</strong> Connect iPad to Mac via USB-C, open <strong>QuickTime Player → File → New Movie Recording</strong>, click the arrow next to Record, and choose your iPad.</li>
+        </ul>
+      </section>
+    </main>
+    <script type="module" src="mirror.js"></script>
+  </body>
+</html>
