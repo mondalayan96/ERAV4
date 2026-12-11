@@ -240,6 +240,16 @@ class OffscreenSessionManager {
       });
     } else if (payload.type === 'mirror_stop') {
       this.sendSignaling({ type: 'mirror_stop', roomCode: this.roomCode });
+    } else if (payload.type === 'ipad_mirror_answer') {
+      this.sendSignaling({ type: 'ipad_mirror_answer', roomCode: this.roomCode, sdp: payload.sdp });
+    } else if (payload.type === 'ipad_mirror_ice_candidate') {
+      this.sendSignaling({
+        type: 'ipad_mirror_ice_candidate',
+        roomCode: this.roomCode,
+        candidate: payload.candidate,
+      });
+    } else if (payload.type === 'ipad_mirror_stop') {
+      this.sendSignaling({ type: 'ipad_mirror_stop', roomCode: this.roomCode });
     }
   }
 
@@ -478,6 +488,33 @@ class OffscreenSessionManager {
           target: 'background',
           kind: 'offscreen_mirror_in',
           payload: { type: 'mirror_stop' },
+        });
+        return;
+      }
+
+      case 'ipad_mirror_offer': {
+        this.emitToBackground({
+          target: 'background',
+          kind: 'offscreen_mirror_in',
+          payload: { type: 'ipad_mirror_offer', sdp: msg.sdp },
+        });
+        return;
+      }
+
+      case 'ipad_mirror_ice_candidate': {
+        this.emitToBackground({
+          target: 'background',
+          kind: 'offscreen_mirror_in',
+          payload: { type: 'ipad_mirror_ice_candidate', candidate: msg.candidate },
+        });
+        return;
+      }
+
+      case 'ipad_mirror_stop': {
+        this.emitToBackground({
+          target: 'background',
+          kind: 'offscreen_mirror_in',
+          payload: { type: 'ipad_mirror_stop' },
         });
         return;
       }

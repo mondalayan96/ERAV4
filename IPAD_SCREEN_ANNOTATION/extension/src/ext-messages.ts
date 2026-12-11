@@ -82,7 +82,11 @@ export type MirrorSignalPayload =
   | { type: 'mirror_offer'; sdp: RtcSessionDesc }
   | { type: 'mirror_answer'; sdp: RtcSessionDesc }
   | { type: 'mirror_ice_candidate'; candidate: RtcIceCandidate }
-  | { type: 'mirror_stop' };
+  | { type: 'mirror_stop' }
+  | { type: 'ipad_mirror_offer'; sdp: RtcSessionDesc }
+  | { type: 'ipad_mirror_answer'; sdp: RtcSessionDesc }
+  | { type: 'ipad_mirror_ice_candidate'; candidate: RtcIceCandidate }
+  | { type: 'ipad_mirror_stop' };
 
 export type BackgroundRequest =
   | { target: 'background'; kind: 'ensure_session' }
@@ -95,7 +99,8 @@ export type BackgroundRequest =
   | { target: 'background'; kind: 'send_to_ipad'; msg: AnnotationMessage }
   | { target: 'background'; kind: 'get_sync_state' }
   | { target: 'background'; kind: 'viewport_report'; width: number; height: number }
-  | { target: 'background'; kind: 'mirror_signal_out'; payload: MirrorSignalPayload };
+  | { target: 'background'; kind: 'mirror_signal_out'; payload: MirrorSignalPayload }
+  | { target: 'background'; kind: 'get_pending_ipad_mirror' };
 
 export type OffscreenCommand =
   | { target: 'offscreen'; kind: 'offscreen_init'; serverWsUrl: string; roomCode?: string }

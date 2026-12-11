@@ -322,6 +322,25 @@ export type ClientSignalingMessage =
       roomCode: string;
     }
   | {
+      type: 'ipad_mirror_offer';
+      roomCode: string;
+      sdp: RtcSessionDesc;
+    }
+  | {
+      type: 'ipad_mirror_answer';
+      roomCode: string;
+      sdp: RtcSessionDesc;
+    }
+  | {
+      type: 'ipad_mirror_ice_candidate';
+      roomCode: string;
+      candidate: RtcIceCandidate;
+    }
+  | {
+      type: 'ipad_mirror_stop';
+      roomCode: string;
+    }
+  | {
       type: 'relay_data';
       roomCode: string;
       payload: AnnotationMessage;
@@ -380,6 +399,21 @@ export type ServerSignalingMessage =
     }
   | {
       type: 'mirror_stop';
+    }
+  | {
+      type: 'ipad_mirror_offer';
+      sdp: RtcSessionDesc;
+    }
+  | {
+      type: 'ipad_mirror_answer';
+      sdp: RtcSessionDesc;
+    }
+  | {
+      type: 'ipad_mirror_ice_candidate';
+      candidate: RtcIceCandidate;
+    }
+  | {
+      type: 'ipad_mirror_stop';
     }
   | {
       type: 'relay_data';

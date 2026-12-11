@@ -56,6 +56,7 @@ class IpadApp {
   private errorBanner = '';
   private toastTimer: number | null = null;
   private hasMirrorStream = false;
+  private reverseMirrorActive = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -82,6 +83,13 @@ class IpadApp {
         if (stream) {
           this.showToast('Laptop screen mirror active', false);
         }
+      },
+      onReverseMirrorState: (active) => {
+        this.reverseMirrorActive = active;
+        if (!active) {
+          this.canvasView?.stopReverseCapture();
+        }
+        this.updateReverseMirrorHudBtn();
       },
       onError: (message) => {
         this.errorBanner = message;
@@ -269,7 +277,8 @@ class IpadApp {
             </span>
           </div>
           <div class="hud-right">
-            <button class="hud-btn is-mirror" id="btn-mirror-toggle" hidden>📺 Mirror On</button>
+            <button class="hud-btn" id="btn-reverse-mirror" title="Mirror this iPad canvas to Laptop screen">📡 Mirror to Laptop</button>
+            <button class="hud-btn is-mirror" id="btn-mirror-toggle" hidden>📺 Laptop Mirror On</button>
             <button class="hud-btn" id="btn-leave">Disconnect</button>
           </div>
         </header>
@@ -442,12 +451,17 @@ class IpadApp {
       this.updateMirrorHudBtn();
     });
 
+    this.root.querySelector('#btn-reverse-mirror')?.addEventListener('click', () => {
+      void this.toggleReverseMirror();
+    });
+
     this.root.querySelector('#btn-leave')?.addEventListener('click', () => {
       this.leaveRoom();
     });
 
     this.updateStatusUi();
     this.updateMirrorHudBtn();
+    this.updateReverseMirrorHudBtn();
     this.syncToolbarState();
   }
 
@@ -484,6 +498,38 @@ class IpadApp {
       );
       modal.hidden = true;
     });
+  }
+
+  private async toggleReverseMirror(): Promise<void> {
+    if (this.reverseMirrorActive) {
+      this.rtc.stopReverseMirror(true);
+      this.canvasView?.stopReverseCapture();
+      this.reverseMirrorActive = false;
+      this.updateReverseMirrorHudBtn();
+      return;
+    }
+
+    if (!this.canvasView) return;
+    const stream = this.canvasView.startReverseCapture(30);
+    if (!stream) {
+      this.showToast('This browser does not support canvas captureStream', false);
+      return;
+    }
+
+    try {
+      await this.rtc.startReverseMirror(stream);
+      this.showToast('Mirroring iPad canvas to Laptop', false);
+    } catch {
+      this.canvasView.stopReverseCapture();
+      this.showToast('Could not start reverse mirror', false);
+    }
+  }
+
+  private updateReverseMirrorHudBtn(): void {
+    const btn = this.root.querySelector<HTMLButtonElement>('#btn-reverse-mirror');
+    if (!btn) return;
+    btn.classList.toggle('is-mirror', this.reverseMirrorActive);
+    btn.textContent = this.reverseMirrorActive ? '📡 Mirroring Live' : '📡 Mirror to Laptop';
   }
 
   private updateMirrorHudBtn(): void {

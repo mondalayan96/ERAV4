@@ -1,4 +1,4 @@
-import { ConnectionStatus } from '@inkbridge/shared';
+import { ConnectionStatus, RtcIceCandidate, RtcSessionDesc } from '@inkbridge/shared';
 import {
   BackgroundRequest,
   DEFAULT_EXTENSION_SETTINGS,
@@ -19,6 +19,8 @@ const tabOverlayEnabled = new Map<number, boolean>();
 let settings: ExtensionSettings = { ...DEFAULT_EXTENSION_SETTINGS };
 let latestState: SyncStatePayload = { ...EMPTY_SYNC_STATE };
 let creatingOffscreen: Promise<void> | null = null;
+let pendingIpadOffer: RtcSessionDesc | null = null;
+let pendingIpadIce: RtcIceCandidate[] = [];
 
 async function loadConfig(): Promise<void> {
   void chrome.storage.local.remove('inkbridge_board_state_v1').catch(() => {});
@@ -261,6 +263,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.kind === 'offscreen_mirror_in') {
     const ev = message as OffscreenEvent & { kind: 'offscreen_mirror_in' };
+    if (ev.payload.type === 'ipad_mirror_offer') {
+      pendingIpadOffer = ev.payload.sdp;
+      pendingIpadIce = [];
+      void openOrFocusExtensionTab('mirror.html');
+    } else if (ev.payload.type === 'ipad_mirror_ice_candidate') {
+      if (pendingIpadOffer) pendingIpadIce.push(ev.payload.candidate);
+    } else if (ev.payload.type === 'ipad_mirror_stop') {
+      pendingIpadOffer = null;
+      pendingIpadIce = [];
+    }
     broadcastToViews({
       target: 'view',
       kind: 'mirror_signal_in',
@@ -392,12 +404,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case 'mirror_signal_out': {
+        if (req.payload.type === 'ipad_mirror_answer' || req.payload.type === 'ipad_mirror_stop') {
+          pendingIpadOffer = null;
+          pendingIpadIce = [];
+        }
         await sendToOffscreen({
           target: 'offscreen',
           kind: 'offscreen_mirror_out',
           payload: req.payload,
         });
         sendResponse({ ok: true });
+        break;
+      }
+
+      case 'get_pending_ipad_mirror': {
+        sendResponse({ offer: pendingIpadOffer, ice: pendingIpadIce });
         break;
       }
     }

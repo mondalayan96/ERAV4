@@ -11,6 +11,7 @@ export interface RtcClientCallbacks {
   onStatusChange: (status: ConnectionStatus, transport: TransportKind, detail?: string) => void;
   onMessage: (msg: AnnotationMessage) => void;
   onMirrorStream: (stream: MediaStream | null) => void;
+  onReverseMirrorState?: (active: boolean) => void;
   onError: (message: string) => void;
 }
 
@@ -26,6 +27,10 @@ export class IpadRtcClient {
 
   private mirrorPc: RTCPeerConnection | null = null;
   private mirrorPendingIce: RTCIceCandidateInit[] = [];
+
+  private reversePc: RTCPeerConnection | null = null;
+  private reverseStream: MediaStream | null = null;
+  private reversePendingIce: RTCIceCandidateInit[] = [];
 
   private serverWsUrl = '';
   private roomCode = '';
@@ -96,6 +101,7 @@ export class IpadRtcClient {
     }
     this.closeRtc();
     this.closeMirror();
+    this.stopReverseMirror(userInitiated);
     if (this.ws) {
       this.ws.onopen = null;
       this.ws.onmessage = null;
@@ -307,6 +313,39 @@ export class IpadRtcClient {
         return;
       }
 
+      case 'ipad_mirror_answer': {
+        if (this.reversePc) {
+          try {
+            await this.reversePc.setRemoteDescription(msg.sdp);
+            for (const c of this.reversePendingIce) {
+              await this.reversePc.addIceCandidate(c);
+            }
+            this.reversePendingIce = [];
+          } catch {
+            this.stopReverseMirror(true);
+          }
+        }
+        return;
+      }
+
+      case 'ipad_mirror_ice_candidate': {
+        if (this.reversePc && this.reversePc.remoteDescription) {
+          try {
+            await this.reversePc.addIceCandidate(msg.candidate);
+          } catch {
+            // Ignore
+          }
+        } else {
+          this.reversePendingIce.push(msg.candidate);
+        }
+        return;
+      }
+
+      case 'ipad_mirror_stop': {
+        this.stopReverseMirror(false);
+        return;
+      }
+
       case 'relay_data': {
         this.callbacks.onMessage(msg.payload);
         return;
@@ -478,6 +517,72 @@ export class IpadRtcClient {
       this.pc = null;
     }
     this.pendingIce = [];
+  }
+
+  async startReverseMirror(stream: MediaStream): Promise<void> {
+    this.stopReverseMirror(false);
+    this.reverseStream = stream;
+    const pc = new RTCPeerConnection(RTC_CONFIG);
+    this.reversePc = pc;
+    this.reversePendingIce = [];
+
+    for (const track of stream.getVideoTracks()) {
+      pc.addTrack(track, stream);
+    }
+
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate && this.roomCode) {
+        this.sendSignaling({
+          type: 'ipad_mirror_ice_candidate',
+          roomCode: this.roomCode,
+          candidate: ev.candidate.toJSON(),
+        });
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') {
+        this.callbacks.onReverseMirrorState?.(true);
+      } else if (
+        pc.connectionState === 'failed' ||
+        pc.connectionState === 'disconnected' ||
+        pc.connectionState === 'closed'
+      ) {
+        this.stopReverseMirror(false);
+      }
+    };
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    if (pc.localDescription && this.roomCode) {
+      this.sendSignaling({
+        type: 'ipad_mirror_offer',
+        roomCode: this.roomCode,
+        sdp: {
+          type: pc.localDescription.type,
+          sdp: pc.localDescription.sdp,
+        },
+      });
+      this.callbacks.onReverseMirrorState?.(true);
+    }
+  }
+
+  stopReverseMirror(notify = true): void {
+    if (this.reversePc) {
+      this.reversePc.onicecandidate = null;
+      this.reversePc.onconnectionstatechange = null;
+      this.reversePc.close();
+      this.reversePc = null;
+    }
+    if (this.reverseStream) {
+      this.reverseStream.getTracks().forEach((t) => t.stop());
+      this.reverseStream = null;
+    }
+    this.reversePendingIce = [];
+    this.callbacks.onReverseMirrorState?.(false);
+    if (notify && this.roomCode) {
+      this.sendSignaling({ type: 'ipad_mirror_stop', roomCode: this.roomCode });
+    }
   }
 
   private closeMirror(notifyNull = true): void {

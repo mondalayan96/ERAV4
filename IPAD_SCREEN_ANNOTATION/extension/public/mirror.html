@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>InkBridge — Mirror Laptop Screen to iPad</title>
+    <title>InkBridge — Two-Way Screen Mirror</title>
     <link rel="stylesheet" href="mirror.css" />
   </head>
   <body>
@@ -11,8 +11,8 @@
         <div class="brand">
           <div class="logo">IB</div>
           <div>
-            <h1>Mirror Laptop Screen to iPad</h1>
-            <p>Stream slides, VS Code, or a browser tab behind your iPad drawing canvas</p>
+            <h1>Two-Way Screen Mirror</h1>
+            <p>Mirror your iPad canvas onto this Laptop screen, or mirror Laptop tabs onto your iPad</p>
           </div>
         </div>
         <div class="badges">
@@ -21,27 +21,61 @@
         </div>
       </header>
 
+      <!-- 1. Reverse Mirror: iPad -> Laptop -->
       <section class="mirror-card">
-        <div class="preview-wrap">
-          <video id="mirror-preview" autoplay playsinline muted></video>
-          <div class="preview-empty" id="preview-empty">
-            <p>Click <strong>Start Screen Mirror</strong> below and pick any Chrome tab, app window (VS Code, Keynote, PDF), or screen.</p>
-            <p class="sub">Your iPad will show this live stream underneath your Apple Pencil so every mark aligns cleanly.</p>
+        <div class="card-top">
+          <div>
+            <h2>📱 iPad → Laptop Reverse Mirror</h2>
+            <p class="card-sub">Tap <strong>📡 Mirror to Laptop</strong> in the iPad top bar to stream your live iPad canvas here.</p>
+          </div>
+          <span class="pill" id="ipad-mirror-status">Waiting for iPad stream</span>
+        </div>
+
+        <div class="preview-wrap" id="ipad-preview-wrap">
+          <video id="ipad-mirror-preview" autoplay playsinline muted></video>
+          <div class="preview-empty" id="ipad-preview-empty">
+            <p>No active iPad stream yet.</p>
+            <p class="sub">On your iPad, tap <strong>📡 Mirror to Laptop</strong> in the top bar—this window will display your iPad canvas live in real time.</p>
           </div>
         </div>
 
         <div class="controls">
-          <button id="btn-start-mirror" class="btn primary">📺 Start Screen Mirror</button>
-          <button id="btn-stop-mirror" class="btn danger" hidden>⏹ Stop Mirroring</button>
+          <button id="btn-ipad-fullscreen" class="btn primary" disabled>⛶ Fullscreen</button>
+          <button id="btn-ipad-snapshot" class="btn secondary" disabled>📸 Save Snapshot PNG</button>
+          <button id="btn-ipad-stop" class="btn danger" hidden>⏹ Disconnect Reverse Mirror</button>
         </div>
       </section>
 
+      <!-- 2. Forward Mirror: Laptop -> iPad -->
+      <section class="mirror-card">
+        <div class="card-top">
+          <div>
+            <h2>💻 Laptop → iPad Mirror</h2>
+            <p class="card-sub">Stream any Chrome tab, VS Code window, Keynote, or screen behind your iPad drawing canvas.</p>
+          </div>
+        </div>
+
+        <div class="preview-wrap">
+          <video id="mirror-preview" autoplay playsinline muted></video>
+          <div class="preview-empty" id="preview-empty">
+            <p>Click <strong>Start Laptop Mirror</strong> below and pick any Chrome tab, app window, or screen.</p>
+            <p class="sub">Your iPad will display this stream underneath your Apple Pencil so annotations align pixel-for-pixel.</p>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="btn-start-mirror" class="btn primary">📺 Start Laptop Mirror</button>
+          <button id="btn-stop-mirror" class="btn danger" hidden>⏹ Stop Laptop Mirror</button>
+        </div>
+      </section>
+
+      <!-- 3. Native external app guide -->
       <section class="notes-help">
-        <h2>Want to mirror native Apple Notes or Notability from iPad to Mac?</h2>
-        <p>iPadOS sandboxes native apps so Safari cannot capture Notability/Notes directly, but macOS supports native full-iPad mirroring in two zero-cost ways:</p>
+        <h2>Want to mirror external iPad apps (Apple Notes, Notability, Home Screen)?</h2>
+        <p>iPadOS sandboxes native apps so iPad Safari can only stream the InkBridge canvas over WebRTC. For full-device mirroring of Apple Notes or Notability onto your Mac:</p>
         <ul>
           <li><strong>Wireless (AirPlay):</strong> On your iPad, swipe down <em>Control Center → Screen Mirroring</em> and select your Mac.</li>
-          <li><strong>Zero-Lag Wired (USB-C):</strong> Connect iPad to Mac via USB-C, open <strong>QuickTime Player → File → New Movie Recording</strong>, click the arrow next to Record, and choose your iPad.</li>
+          <li><strong>Zero-Lag Wired (USB-C):</strong> Connect iPad to Mac via USB-C, open <strong>QuickTime Player → File → New Movie Recording</strong>, click the arrow next to Record, and select your iPad.</li>
         </ul>
       </section>
     </main>

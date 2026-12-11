@@ -107,6 +107,7 @@ export class IpadCanvasView {
   private frame: ViewportRect = { x: 20, y: 20, width: 760, height: 427.5 };
   private mirrorHasStream = false;
   private mirrorVisible = true;
+  private reverseKeepaliveTimer: number | null = null;
 
   private toolState: CanvasToolState = {
     tool: 'pen',
@@ -256,6 +257,27 @@ export class IpadCanvasView {
     this.markDirty();
   }
 
+  startReverseCapture(fps = 30): MediaStream | null {
+    if (typeof this.canvas.captureStream !== 'function') {
+      return null;
+    }
+    this.markDirty();
+    // Gentle keepalive pulse so iPadOS Safari keeps emitting frames even when pen is still
+    if (this.reverseKeepaliveTimer === null) {
+      this.reverseKeepaliveTimer = window.setInterval(() => {
+        this.markDirty();
+      }, 450);
+    }
+    return this.canvas.captureStream(fps);
+  }
+
+  stopReverseCapture(): void {
+    if (this.reverseKeepaliveTimer !== null) {
+      window.clearInterval(this.reverseKeepaliveTimer);
+      this.reverseKeepaliveTimer = null;
+    }
+  }
+
   isMirrorShowing(): boolean {
     return this.mirrorHasStream && this.mirrorVisible;
   }
@@ -380,6 +402,7 @@ export class IpadCanvasView {
   }
 
   destroy(): void {
+    this.stopReverseCapture();
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
