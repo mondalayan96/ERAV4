@@ -1,0 +1,22 @@
+{
+  "name": "inkbridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Real-time iPad-to-Laptop teaching and screen-annotation system",
+  "workspaces": [
+    "shared",
+    "signaling-server",
+    "ipad-app",
+    "extension"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=shared && npm run build --workspace=signaling-server && npm run build --workspace=ipad-app && npm run build --workspace=extension",
+    "build:shared": "npm run build --workspace=shared",
+    "build:server": "npm run build --workspace=signaling-server",
+    "build:ipad": "npm run build --workspace=ipad-app",
+    "build:extension": "npm run build --workspace=extension",
+    "dev:server": "npm run dev --workspace=signaling-server",
+    "dev:ipad": "npm run dev --workspace=ipad-app",
+    "typecheck": "npm run build --workspace=shared && npm run typecheck --workspace=signaling-server && npm run typecheck --workspace=ipad-app && npm run typecheck --workspace=extension"
+  }
+}

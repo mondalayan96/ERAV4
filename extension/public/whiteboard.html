@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>InkBridge — Blank Whiteboard</title>
+    <link rel="stylesheet" href="whiteboard.css" />
+  </head>
+  <body class="theme-grid">
+    <header class="wb-bar">
+      <div class="wb-left">
+        <span class="wb-logo">IB</span>
+        <span class="wb-title">Blank Whiteboard</span>
+        <span class="wb-room" id="wb-room">Room ------</span>
+        <span class="wb-status" id="wb-status" data-state="waiting">Waiting for iPad</span>
+      </div>
+      <div class="wb-right">
+        <select id="wb-theme" class="wb-select" title="Board background">
+          <option value="theme-grid">Dot Grid</option>
+          <option value="theme-white">Pure White</option>
+          <option value="theme-dark">Dark Chalkboard</option>
+        </select>
+        <button id="wb-undo" class="wb-btn">Undo</button>
+        <button id="wb-clear" class="wb-btn">Clear</button>
+        <button id="wb-export" class="wb-btn primary">Export PNG</button>
+      </div>
+    </header>
+    <main class="wb-stage">
+      <canvas id="wb-canvas"></canvas>
+    </main>
+    <script type="module" src="whiteboard.js"></script>
+  </body>
+</html>

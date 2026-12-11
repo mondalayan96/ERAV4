@@ -1,0 +1,18 @@
+{
+  "name": "InkBridge — iPad Teaching Pad",
+  "short_name": "InkBridge",
+  "description": "Low-latency iPad-to-Laptop screen annotation and teaching pad",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

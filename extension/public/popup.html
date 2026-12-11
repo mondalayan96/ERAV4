@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>InkBridge</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="popup">
+      <header class="header">
+        <div class="brand">
+          <div class="logo">IB</div>
+          <div>
+            <h1>InkBridge</h1>
+            <p id="transport-label">Initializing...</p>
+          </div>
+        </div>
+        <div class="status-badge" id="status-badge" data-state="waiting">
+          <span class="dot"></span>
+          <span id="status-text">Waiting for iPad</span>
+        </div>
+      </header>
+
+      <section class="pair-card">
+        <div class="qr-box">
+          <canvas id="qr-canvas" width="168" height="168"></canvas>
+        </div>
+        <div class="room-info">
+          <span class="label">Room Code</span>
+          <div class="code-row">
+            <span class="room-code" id="room-code">------</span>
+            <button class="mini-btn" id="btn-copy-code" title="Copy room code">Copy</button>
+          </div>
+          <p class="pair-hint" id="pair-url-hint">Scan QR on iPad to pair instantly</p>
+          <div class="room-actions">
+            <button class="link-btn" id="btn-copy-url">Copy iPad Link</button>
+            <button class="link-btn" id="btn-new-room">New Room</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="restricted-banner" id="restricted-banner" hidden>
+        This browser page blocks overlays. Use <strong>Blank Whiteboard</strong> below to teach cleanly.
+      </div>
+
+      <section class="controls-grid">
+        <button class="action-btn is-primary" id="btn-toggle-overlay">
+          <span class="action-icon">🖍️</span>
+          <span>
+            <strong id="overlay-btn-title">Overlay: On</strong>
+            <small id="overlay-btn-sub">Click-through on page</small>
+          </span>
+        </button>
+
+        <button class="action-btn" id="btn-whiteboard">
+          <span class="action-icon">📋</span>
+          <span>
+            <strong>Blank Whiteboard</strong>
+            <small>Open clean board tab</small>
+          </span>
+        </button>
+
+        <button class="action-btn" id="btn-snapshot">
+          <span class="action-icon">📸</span>
+          <span>
+            <strong>Export PNG</strong>
+            <small>Save annotated view</small>
+          </span>
+        </button>
+
+        <button class="action-btn" id="btn-clear">
+          <span class="action-icon">🧹</span>
+          <span>
+            <strong>Clear Canvas</strong>
+            <small>Undoable from iPad</small>
+          </span>
+        </button>
+      </section>
+
+      <details class="settings">
+        <summary>Server & LAN Pairing Settings</summary>
+        <div class="settings-body">
+          <label class="field">
+            <span>Signaling Server (HTTP/WS)</span>
+            <input id="input-server-url" type="text" placeholder="http://localhost:8787" />
+          </label>
+          <label class="field">
+            <span>iPad Web App URL (embedded in QR)</span>
+            <input id="input-ipad-url" type="text" placeholder="http://192.168.1.x:5173" />
+          </label>
+          <div class="settings-actions">
+            <button class="mini-btn" id="btn-detect-lan">Auto-Detect LAN IP</button>
+            <button class="mini-btn primary" id="btn-save-settings">Save & Reconnect</button>
+          </div>
+          <p class="settings-note" id="settings-note"></p>
+        </div>
+      </details>
+    </div>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
