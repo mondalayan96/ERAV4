@@ -30,6 +30,8 @@ export const DEFAULT_INK_CONFIG: InkConfig = {
 };
 
 export const FADE_DURATION_OPTIONS_MS = [2000, 4000, 6000] as const;
+export const LASER_FADE_OPTIONS_MS = [1000, 2000, 4000, 6000] as const;
+export const DEFAULT_LASER_FADE_MS = 1000;
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;

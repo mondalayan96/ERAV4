@@ -1,5 +1,6 @@
 import {
   AnnotationMessage,
+  DEFAULT_LASER_FADE_MS,
   BoardCodeItem,
   BoardImageItem,
   BoardTheme,
@@ -25,6 +26,7 @@ export interface CanvasToolState {
   widthRef: number;
   eraserMode: EraserMode;
   eraserRadiusRef: number;
+  laserFadeMs: number;
   pencilOnly: boolean;
   showGrid: boolean;
 }
@@ -111,6 +113,7 @@ export class IpadCanvasView {
     widthRef: 4.5,
     eraserMode: 'segment',
     eraserRadiusRef: 22,
+    laserFadeMs: DEFAULT_LASER_FADE_MS,
     pencilOnly: false,
     showGrid: true,
   };
@@ -523,7 +526,7 @@ export class IpadCanvasView {
           : this.toolState.widthRef,
       opacity: isHighlighter ? 0.34 : 1,
       fadeDurationMs: isLaser
-        ? 750
+        ? this.toolState.laserFadeMs
         : inkConfig.mode === 'auto-fade'
           ? inkConfig.fadeDurationMs
           : null,

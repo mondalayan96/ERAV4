@@ -3,6 +3,7 @@ import {
   DrawTool,
   EraserMode,
   FADE_DURATION_OPTIONS_MS,
+  LASER_FADE_OPTIONS_MS,
   InkConfig,
   ShapeTool,
 } from '@inkbridge/shared';
@@ -54,7 +55,7 @@ const THEME_OPTIONS: Array<{ theme: BoardTheme; label: string }> = [
   { theme: 'dark', label: 'Dark Chalkboard' },
 ];
 
-type PopoverKind = 'style' | 'shapes' | 'eraser' | 'ink' | 'insert' | 'more' | null;
+type PopoverKind = 'style' | 'shapes' | 'laser' | 'eraser' | 'ink' | 'insert' | 'more' | null;
 
 export class FloatingToolbar {
   private root: HTMLElement;
@@ -124,6 +125,13 @@ export class FloatingToolbar {
           : this.activePopover === 'eraser'
             ? null
             : 'eraser';
+    } else if (tool === 'laser') {
+      this.activePopover =
+        this.toolState.tool === 'laser' && this.activePopover !== 'laser'
+          ? 'laser'
+          : this.activePopover === 'laser'
+            ? null
+            : 'laser';
     } else if (tool !== 'select' && this.toolState.tool === tool) {
       this.activePopover = this.activePopover === 'style' ? null : 'style';
     } else {
@@ -191,7 +199,7 @@ export class FloatingToolbar {
         <div class="tb-group">
           ${this.toolBtn('pen', 'Pen', '✏️')}
           ${this.toolBtn('highlighter', 'Marker', '🖍️')}
-          ${this.toolBtn('laser', 'Laser', '🔴')}
+          ${this.toolBtn('laser', `Laser ${Math.round(this.toolState.laserFadeMs / 1000)}s`, '🔴')}
           <button class="tb-tool-btn ${this.isShapeActive() ? 'is-active' : ''}" data-action="popover-shapes" title="Shapes & Arrows">
             <span class="tb-tool-icon">${activeShapeMeta.icon}</span>
             <span class="tb-tool-label">${activeShapeMeta.label}</span>
@@ -337,6 +345,27 @@ export class FloatingToolbar {
               data-input="width-slider"
               class="tb-slider"
             />
+          </div>
+        </div>
+      `;
+    }
+
+    if (this.activePopover === 'laser') {
+      return `
+        <div class="tb-popover">
+          <div class="popover-section">
+            <div class="popover-title">Laser Disappear Time</div>
+            <div class="preset-row">
+              ${LASER_FADE_OPTIONS_MS.map(
+                (ms) => `
+                <button
+                  class="chip-btn ${this.toolState.laserFadeMs === ms ? 'is-selected' : ''}"
+                  data-laser-ms="${ms}"
+                >${ms / 1000}s</button>
+              `
+              ).join('')}
+            </div>
+            <div class="popover-hint">Laser trail fades out smoothly after the selected duration.</div>
           </div>
         </div>
       `;
@@ -573,6 +602,15 @@ export class FloatingToolbar {
       }
       const label = this.root.querySelector('[data-action="popover-style"] .tb-pill-label');
       if (label) label.textContent = String(Math.round(widthRef));
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-laser-ms]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const laserFadeMs = Number(btn.dataset.laserMs);
+        this.toolState.laserFadeMs = laserFadeMs;
+        this.callbacks.onToolChange({ laserFadeMs, tool: 'laser' });
+        this.render();
+      });
     });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-eraser-mode]').forEach((btn) => {
