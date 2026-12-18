@@ -79,6 +79,7 @@ class CopilotController {
   private benchAbort: AbortController | null = null;
   private benchRecords: TaskRunRecord[] = [];
   private benchSummary: ModelSummaryRow[] = [];
+  private chipTarget: 'A' | 'B' = 'A';
 
   private tabAssistantBtn = el('tab-assistant');
   private tabBenchmarkBtn = el('tab-benchmark');
@@ -95,6 +96,8 @@ class CopilotController {
   private settingsStatus = el('settings-status');
   private modelsBox = el('available-models-box');
   private modelsList = el('available-models-list');
+  private btnTargetA = el('btn-target-a');
+  private btnTargetB = el('btn-target-b');
 
   private capturePreview = el('capture-preview');
   private captureImg = el<HTMLImageElement>('capture-img');
@@ -169,6 +172,31 @@ class CopilotController {
     if (optB) optB.textContent = `B: ${this.settings.modelB}`;
 
     this.keyWarning.hidden = this.settings.apiKey.trim().length > 0;
+    this.syncChipTargetUI();
+    this.refreshChipHighlights();
+  }
+
+  private setChipTarget(target: 'A' | 'B'): void {
+    this.chipTarget = target;
+    this.syncChipTargetUI();
+  }
+
+  private syncChipTargetUI(): void {
+    this.btnTargetA.classList.toggle('is-active', this.chipTarget === 'A');
+    this.btnTargetB.classList.toggle('is-active', this.chipTarget === 'B');
+    this.modelAInput.classList.toggle('is-chip-target', this.chipTarget === 'A');
+    this.modelBInput.classList.toggle('is-chip-target', this.chipTarget === 'B');
+  }
+
+  private refreshChipHighlights(): void {
+    const modelA = this.modelAInput.value.trim();
+    const modelB = this.modelBInput.value.trim();
+    for (const node of Array.from(this.modelsList.children)) {
+      const btn = node as HTMLButtonElement;
+      const id = btn.dataset.modelId ?? btn.textContent ?? '';
+      btn.classList.toggle('is-selected-a', id === modelA);
+      btn.classList.toggle('is-selected-b', id === modelB);
+    }
   }
 
   private async saveSettingsFromUI(): Promise<void> {
@@ -641,25 +669,29 @@ class CopilotController {
     try {
       const models = await listGeminiGenerateModels(key);
       this.modelsList.replaceChildren();
-      for (const m of models.slice(0, 24)) {
+      for (const m of models.slice(0, 30)) {
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'model-chip';
+        chip.dataset.modelId = m.id;
         chip.textContent = m.id;
-        chip.title = `${m.displayName} (Click: Model A, Shift+Click: Model B)`;
+        chip.title = `${m.displayName} (Click assigns to Model ${this.chipTarget}; Shift+Click assigns to Model B)`;
         chip.addEventListener('click', (ev) => {
-          if (ev.shiftKey) {
+          const target: 'A' | 'B' = ev.shiftKey ? 'B' : this.chipTarget;
+          if (target === 'B') {
             this.modelBInput.value = m.id;
-            this.settingsStatus.textContent = `Set Model B = ${m.id}. Click Save Settings.`;
           } else {
             this.modelAInput.value = m.id;
-            this.settingsStatus.textContent = `Set Model A = ${m.id} (Shift+Click sets Model B). Click Save Settings.`;
           }
+          this.refreshChipHighlights();
+          void this.saveSettingsFromUI();
+          this.settingsStatus.textContent = `Assigned Model ${target} = ${m.id} (saved).`;
         });
         this.modelsList.appendChild(chip);
       }
+      this.refreshChipHighlights();
       this.modelsBox.hidden = false;
-      this.settingsStatus.textContent = `Key OK! Found ${models.length} models. Click a chip for Model A, Shift+Click for Model B.`;
+      this.settingsStatus.textContent = `Key OK! Found ${models.length} models. Select "Assign to Model A" or "Model B" (or click either input), then click a chip.`;
     } catch (err) {
       this.settingsStatus.textContent = (err as Error).message;
     }
@@ -703,6 +735,12 @@ class CopilotController {
 
     el('btn-save-settings').addEventListener('click', () => void this.saveSettingsFromUI());
     el('btn-check-models').addEventListener('click', () => void this.checkKeyAndListModels());
+    this.btnTargetA.addEventListener('click', () => this.setChipTarget('A'));
+    this.btnTargetB.addEventListener('click', () => this.setChipTarget('B'));
+    this.modelAInput.addEventListener('focus', () => this.setChipTarget('A'));
+    this.modelBInput.addEventListener('focus', () => this.setChipTarget('B'));
+    this.modelAInput.addEventListener('input', () => this.refreshChipHighlights());
+    this.modelBInput.addEventListener('input', () => this.refreshChipHighlights());
 
     el('btn-upload-image').addEventListener('click', () => this.fileImageInput.click());
     this.fileImageInput.addEventListener('change', () => {

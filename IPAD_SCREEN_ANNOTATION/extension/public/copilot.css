@@ -260,11 +260,30 @@ body {
   border-top: 1px solid var(--border);
 }
 
+.models-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
 .models-box-title {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 11.5px;
   font-weight: 600;
   color: var(--muted);
+}
+
+.target-toggle {
+  display: flex;
+  gap: 4px;
+}
+
+.field input.is-chip-target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
 }
 
 .models-list {
@@ -281,6 +300,20 @@ body {
   font-size: 11.5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   cursor: pointer;
+}
+
+.model-chip.is-selected-a {
+  border-color: #2563eb;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.model-chip.is-selected-b {
+  border-color: #059669;
+  background: #d1fae5;
+  color: #047857;
+  font-weight: 700;
 }
 
 .model-chip:hover {

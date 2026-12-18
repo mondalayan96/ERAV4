@@ -52,13 +52,13 @@
           </label>
 
           <label class="field">
-            <span>Model A (Stronger / Balanced)</span>
-            <input id="input-model-a" type="text" placeholder="gemini-2.5-flash" />
+            <span>Model A (Google Gemini)</span>
+            <input id="input-model-a" type="text" placeholder="gemini-3.1-flash-lite-preview" />
           </label>
 
           <label class="field">
-            <span>Model B (Faster / Lighter)</span>
-            <input id="input-model-b" type="text" placeholder="gemini-2.5-flash-lite" />
+            <span>Model B (Google Gemma / Gemini)</span>
+            <input id="input-model-b" type="text" placeholder="gemma-4-26b-a4b-it" />
           </label>
 
           <label class="field">
@@ -83,7 +83,13 @@
         </div>
 
         <div id="available-models-box" class="models-box" hidden>
-          <p class="models-box-title">Available generateContent models (click to assign to Model A / B):</p>
+          <div class="models-box-head">
+            <p class="models-box-title">Available generateContent models (click chip to assign):</p>
+            <div class="target-toggle" role="group" aria-label="Target model slot">
+              <button type="button" class="btn btn-sm is-active" id="btn-target-a">Assign to Model A</button>
+              <button type="button" class="btn btn-sm" id="btn-target-b">Assign to Model B</button>
+            </div>
+          </div>
           <div id="available-models-list" class="models-list"></div>
         </div>
       </section>

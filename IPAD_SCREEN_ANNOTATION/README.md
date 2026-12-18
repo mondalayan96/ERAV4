@@ -162,9 +162,9 @@ Click **✨ AI Study Copilot** inside the InkBridge extension popup to open the 
 
 ### Key Features
 - **2 Free-Tier Google Models (single Google AI Studio API key):**
-  - **Model A:** `gemini-2.5-flash` (stronger / balanced)
-  - **Model B:** `gemini-2.5-flash-lite` (faster / lighter)
-  - Both model IDs are editable in **Settings**, and **Check Key & Models** lists all `generateContent` models enabled on your AI Studio key.
+  - **Model A:** `gemini-3.1-flash-lite-preview` (Gemini Flash-Lite)
+  - **Model B:** `gemma-4-26b-a4b-it` (Gemma 4 26B IT)
+  - Both model IDs are editable in **Settings**, and **Check Key & Models** lists all `generateContent` models enabled on your AI Studio key. Use **Assign to Model A / Model B** (or focus either input) and click any model chip to assign & auto-save.
 - **Live Streaming (SSE):** Streams responses token-by-token via `streamGenerateContent?alt=sse` using `fetch()` + `ReadableStream`, measuring **TTFT** and **total latency**.
 - **Strict JSON Schema + Single Auto-Retry:** Validates every reply against the `StudyPack` schema (`title`, `summary`, `keyPoints`, `formulaOrCode`, `followUpQuestions`, `actionItems`, `confidence`). When parsing or validation fails, it automatically **retries once**, feeding the invalid reply and exact validation error message back to the model.
 - **Schema Enforcement Toggle:** Switch between `API responseSchema + Validator` and `Prompt-only JSON + Validator` to inspect retry recovery behavior.

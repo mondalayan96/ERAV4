@@ -19,8 +19,8 @@ export const COPILOT_SETTINGS_KEY = 'inkbridge_copilot_settings_v1';
 
 export const DEFAULT_COPILOT_SETTINGS: CopilotSettings = {
   apiKey: '',
-  modelA: 'gemini-2.5-flash',
-  modelB: 'gemini-2.5-flash-lite',
+  modelA: 'gemini-3.1-flash-lite-preview',
+  modelB: 'gemma-4-26b-a4b-it',
   schemaMode: 'api_schema',
   pacingDelayMs: 4500,
 };
