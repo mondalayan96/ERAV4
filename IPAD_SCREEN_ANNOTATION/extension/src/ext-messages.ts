@@ -88,6 +88,14 @@ export type MirrorSignalPayload =
   | { type: 'ipad_mirror_ice_candidate'; candidate: RtcIceCandidate }
   | { type: 'ipad_mirror_stop' };
 
+export interface CopilotPendingCapture {
+  dataUrl?: string;
+  title?: string;
+  url?: string;
+  selectedText?: string;
+  capturedAt: number;
+}
+
 export type BackgroundRequest =
   | { target: 'background'; kind: 'ensure_session' }
   | { target: 'background'; kind: 'new_room' }
@@ -95,6 +103,8 @@ export type BackgroundRequest =
   | { target: 'background'; kind: 'toggle_overlay'; enabled?: boolean }
   | { target: 'background'; kind: 'open_whiteboard' }
   | { target: 'background'; kind: 'open_mirror' }
+  | { target: 'background'; kind: 'open_copilot'; capture?: CopilotPendingCapture }
+  | { target: 'background'; kind: 'get_pending_copilot_capture' }
   | { target: 'background'; kind: 'capture_snapshot' }
   | { target: 'background'; kind: 'send_to_ipad'; msg: AnnotationMessage }
   | { target: 'background'; kind: 'get_sync_state' }
@@ -143,7 +153,8 @@ export type PortInMessage =
 
 export type ViewUpdateEvent =
   | { target: 'view'; kind: 'session_snapshot'; snapshot: SessionSnapshot }
-  | { target: 'view'; kind: 'mirror_signal_in'; payload: MirrorSignalPayload };
+  | { target: 'view'; kind: 'mirror_signal_in'; payload: MirrorSignalPayload }
+  | { target: 'view'; kind: 'copilot_capture_ready'; capture: CopilotPendingCapture };
 
 export interface SyncStatePayload {
   roomCode: string;

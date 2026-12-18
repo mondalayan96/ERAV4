@@ -141,6 +141,10 @@ npm run dev:ipad
 │       ├── background.ts     # Service worker: tab injection, offscreen lifecycle, PNG snapshot
 │       ├── content.ts        # Shadow-DOM transparent click-through <canvas> overlay
 │       ├── whiteboard.ts     # Standalone Blank Whiteboard fallback tab + PNG export
+│       ├── copilot.ts        # AI Study Copilot: streaming Gemini JSON, retry & 2-model benchmark
+│       ├── copilot-schema.ts # Strict StudyPack JSON Schema & runtime validator
+│       ├── copilot-gemini.ts # Free-tier Gemini SSE streaming client + single auto-retry
+│       ├── copilot-benchmarks.ts # 8-task baseline evaluation suite & Markdown table exporter
 │       └── popup.ts          # QR code pairing, 6-char room code, LAN auto-detect, quick controls
 └── scripts/              # macOS LaunchAgent install/uninstall scripts for zero-terminal auto-start
 ```
@@ -149,3 +153,22 @@ npm run dev:ipad
 - **Primary transport:** **WebRTC `RTCDataChannel`** (`ordered: true`) negotiated between the Chrome Extension's MV3 Offscreen Document (`extension/src/offscreen.ts`) and the iPad Web App (`ipad-app/src/rtc-client.ts`).
 - **Automatic fallback:** **WebSocket relay** (`relay_data` in `signaling-server/src/server.ts`) activates immediately upon room pairing and seamlessly carries strokes whenever peer-to-peer WebRTC cannot connect directly or drops.
 - **Reconnection:** Both peers automatically reconnect with exponential backoff on Wi-Fi blips or iPad screen sleep (`visibilitychange` / `online`), restoring the exact canvas state via `sync_state_request` / `sync_state_response`.
+
+---
+
+## AI Study Copilot (Streaming JSON + Validation Retry + 2-Model Benchmark)
+
+Click **✨ AI Study Copilot** inside the InkBridge extension popup to open the Copilot tab (`copilot.html`). It automatically captures the active browser tab screenshot and any highlighted text (and works even when the signaling server is offline).
+
+### Key Features
+- **2 Free-Tier Google Models (single Google AI Studio API key):**
+  - **Model A:** `gemini-3.1-flash-lite-preview` (Gemini Flash-Lite)
+  - **Model B:** `gemma-4-26b-a4b-it` (Gemma 4 26B IT)
+  - Both model IDs are editable in **Settings**, and **Check Key & Models** lists all `generateContent` models enabled on your AI Studio key. Use **Assign to Model A / Model B** (or focus either input) and click any model chip to assign & auto-save.
+- **Live Streaming (SSE):** Streams responses token-by-token via `streamGenerateContent?alt=sse` using `fetch()` + `ReadableStream`, measuring **TTFT** and **total latency**.
+- **Strict JSON Schema + Single Auto-Retry:** Validates every reply against the `StudyPack` schema (`title`, `summary`, `keyPoints`, `formulaOrCode`, `followUpQuestions`, `actionItems`, `confidence`). When parsing or validation fails, it automatically **retries once**, feeding the invalid reply and exact validation error message back to the model.
+- **Schema Enforcement Toggle:** Switch between `API responseSchema + Validator` and `Prompt-only JSON + Validator` to inspect retry recovery behavior.
+- **8-Task Baseline Benchmark:** Runs the same 8 tasks on both models, tracks **success %**, **valid-JSON rate (1st try & after 1 retry)**, **retries**, **avg TTFT**, **avg latency**, **tokens**, and **cost (`$0.00` free tier)**, and copies the summary as a Markdown table.
+- **Latest Homework Report & Raw Data:** See [`homework/SESSION2_REPORT.md`](./homework/SESSION2_REPORT.md) and [`homework/benchmark-results-2026-12-18.json`](./homework/benchmark-results-2026-12-18.json) (`gemini-3-flash-preview` vs `gemini-3.1-flash-lite` — both 8/8, 100% 1st-try valid JSON; `gemini-3.1-flash-lite` averaged 590 ms TTFT / 1486 ms latency vs 5093 ms / 6098 ms).
+
+> **Security Note:** Your Google AI Studio API key is stored locally in `chrome.storage.local` only and is never hardcoded or committed to GitHub. Free-tier API requests may be used by Google to improve models, so avoid sending sensitive data.

@@ -119,6 +119,16 @@ body.theme-dark {
   border-color: #2563eb;
 }
 
+.wb-btn.copilot {
+  background: linear-gradient(135deg, #2563eb 0%, #059669 100%);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+
+.wb-btn.copilot:hover {
+  filter: brightness(1.08);
+}
+
 .wb-btn.danger {
   background: rgba(239, 68, 68, 0.22);
   border-color: rgba(239, 68, 68, 0.6);

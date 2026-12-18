@@ -1,6 +1,7 @@
 import { ConnectionStatus, RtcIceCandidate, RtcSessionDesc } from '@inkbridge/shared';
 import {
   BackgroundRequest,
+  CopilotPendingCapture,
   DEFAULT_EXTENSION_SETTINGS,
   EMPTY_SYNC_STATE,
   ExtensionSettings,
@@ -21,6 +22,7 @@ let latestState: SyncStatePayload = { ...EMPTY_SYNC_STATE };
 let creatingOffscreen: Promise<void> | null = null;
 let pendingIpadOffer: RtcSessionDesc | null = null;
 let pendingIpadIce: RtcIceCandidate[] = [];
+let pendingCopilotCapture: CopilotPendingCapture | null = null;
 
 async function loadConfig(): Promise<void> {
   void chrome.storage.local.remove('inkbridge_board_state_v1').catch(() => {});
@@ -177,6 +179,61 @@ async function ensureSession(enableCurrentTabIfUnset = false): Promise<SessionSn
 async function openOrFocusExtensionTab(file: string): Promise<void> {
   await ensureSession(false);
   const targetUrl = chrome.runtime.getURL(file);
+  const existing = await chrome.tabs.query({ url: targetUrl });
+  if (existing.length > 0 && existing[0].id !== undefined) {
+    await chrome.tabs.update(existing[0].id, { active: true });
+    if (existing[0].windowId !== undefined) {
+      await chrome.windows.update(existing[0].windowId, { focused: true });
+    }
+  } else {
+    await chrome.tabs.create({ url: targetUrl });
+  }
+}
+
+async function captureTabForCopilot(): Promise<CopilotPendingCapture | null> {
+  const tab = await getActiveTab();
+  if (!tab) return null;
+
+  const capture: CopilotPendingCapture = {
+    title: tab.title,
+    url: tab.url,
+    capturedAt: Date.now(),
+  };
+
+  // Skip self-capturing the Copilot tab itself
+  if (tab.url && tab.url.startsWith(chrome.runtime.getURL('copilot.html'))) {
+    return null;
+  }
+
+  try {
+    capture.dataUrl = await chrome.tabs.captureVisibleTab(
+      tab.windowId ?? chrome.windows.WINDOW_ID_CURRENT,
+      { format: 'png' }
+    );
+  } catch {
+    // Restricted tab (chrome:// etc.) — still open Copilot cleanly
+  }
+
+  if (tab.id !== undefined && !isRestrictedUrl(tab.url)) {
+    try {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => window.getSelection()?.toString().trim() ?? '',
+      });
+      const selected = results?.[0]?.result;
+      if (typeof selected === 'string' && selected.length > 0) {
+        capture.selectedText = selected.slice(0, 6000);
+      }
+    } catch {
+      // Ignore script injection errors on restricted pages
+    }
+  }
+
+  return capture;
+}
+
+async function openOrFocusCopilotTab(): Promise<void> {
+  const targetUrl = chrome.runtime.getURL('copilot.html');
   const existing = await chrome.tabs.query({ url: targetUrl });
   if (existing.length > 0 && existing[0].id !== undefined) {
     await chrome.tabs.update(existing[0].id, { active: true });
@@ -349,6 +406,24 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       case 'open_mirror': {
         await openOrFocusExtensionTab('mirror.html');
         sendResponse({ ok: true });
+        break;
+      }
+
+      case 'open_copilot': {
+        const cap = req.capture ?? (await captureTabForCopilot());
+        if (cap) {
+          pendingCopilotCapture = cap;
+          broadcastToViews({ target: 'view', kind: 'copilot_capture_ready', capture: cap });
+        }
+        await openOrFocusCopilotTab();
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'get_pending_copilot_capture': {
+        const cap = pendingCopilotCapture;
+        pendingCopilotCapture = null;
+        sendResponse(cap);
         break;
       }
 

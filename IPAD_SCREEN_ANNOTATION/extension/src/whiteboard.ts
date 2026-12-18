@@ -215,6 +215,10 @@ class WhiteboardPage {
       this.exportAllPagesPdf();
     });
 
+    document.getElementById('wb-open-copilot')?.addEventListener('click', () => {
+      void this.openCopilotWithCurrentPage();
+    });
+
     document.getElementById('wb-add-image')?.addEventListener('click', () => {
       this.fileInput.click();
     });
@@ -687,6 +691,39 @@ class WhiteboardPage {
     if (animating) {
       this.scheduleRender();
     }
+  }
+
+  private async openCopilotWithCurrentPage(): Promise<void> {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const { dataUrl } = renderSinglePageDataUrl(
+      this.engine,
+      this.engine.getActivePageId(),
+      this.cssWidth,
+      this.cssHeight,
+      dpr,
+      this.imageCache,
+      'image/png'
+    );
+    const activePage = this.engine
+      .getPages()
+      .find((p) => p.id === this.engine.getActivePageId());
+    const codeText = this.engine
+      .getActiveItems()
+      .filter((it): it is BoardCodeItem => it.kind === 'code')
+      .map((it) => `Code card (${it.language}):\n${it.code}`)
+      .join('\n\n');
+
+    await chrome.runtime.sendMessage({
+      target: 'background',
+      kind: 'open_copilot',
+      capture: {
+        dataUrl,
+        title: `InkBridge Whiteboard — ${activePage?.title ?? 'Page 1'}`,
+        url: window.location.href,
+        selectedText: codeText || undefined,
+        capturedAt: Date.now(),
+      },
+    });
   }
 
   private exportCurrentPagePng(): void {

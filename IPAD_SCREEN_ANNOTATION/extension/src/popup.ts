@@ -210,6 +210,13 @@ class PopupController {
       });
     });
 
+    document.getElementById('btn-copilot')?.addEventListener('click', async () => {
+      await chrome.runtime.sendMessage({
+        target: 'background',
+        kind: 'open_copilot',
+      });
+    });
+
     document.getElementById('btn-snapshot')?.addEventListener('click', async () => {
       const res = (await chrome.runtime.sendMessage({
         target: 'background',
