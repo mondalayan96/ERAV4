@@ -410,7 +410,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case 'open_copilot': {
-        const cap = await captureTabForCopilot();
+        const cap = req.capture ?? (await captureTabForCopilot());
         if (cap) {
           pendingCopilotCapture = cap;
           broadcastToViews({ target: 'view', kind: 'copilot_capture_ready', capture: cap });

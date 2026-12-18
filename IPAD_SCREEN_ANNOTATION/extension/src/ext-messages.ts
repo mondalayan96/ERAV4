@@ -103,7 +103,7 @@ export type BackgroundRequest =
   | { target: 'background'; kind: 'toggle_overlay'; enabled?: boolean }
   | { target: 'background'; kind: 'open_whiteboard' }
   | { target: 'background'; kind: 'open_mirror' }
-  | { target: 'background'; kind: 'open_copilot' }
+  | { target: 'background'; kind: 'open_copilot'; capture?: CopilotPendingCapture }
   | { target: 'background'; kind: 'get_pending_copilot_capture' }
   | { target: 'background'; kind: 'capture_snapshot' }
   | { target: 'background'; kind: 'send_to_ipad'; msg: AnnotationMessage }
