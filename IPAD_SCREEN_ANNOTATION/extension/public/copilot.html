@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>InkBridge Copilot — AI Study Pack & Benchmark</title>
+    <link rel="stylesheet" href="copilot.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo">IC</div>
+          <div>
+            <h1>InkBridge Copilot</h1>
+            <p>Streamed JSON Study Pack · 2 Free-Tier Google Models</p>
+          </div>
+        </div>
+
+        <nav class="tabs" role="tablist">
+          <button class="tab-btn is-active" id="tab-assistant" role="tab" aria-selected="true">
+            Assistant
+          </button>
+          <button class="tab-btn" id="tab-benchmark" role="tab" aria-selected="false">
+            Benchmark (8 Tasks)
+          </button>
+        </nav>
+
+        <div class="topbar-actions">
+          <select id="active-model-select" class="model-select" title="Active Gemini model">
+            <option value="A">Model A</option>
+            <option value="B">Model B</option>
+          </select>
+          <button class="btn" id="btn-toggle-settings">Settings</button>
+        </div>
+      </header>
+
+      <section class="settings-card" id="settings-card" hidden>
+        <div class="settings-grid">
+          <label class="field field-wide">
+            <span>Google AI Studio API Key (stored locally only in chrome.storage.local)</span>
+            <div class="inline-row">
+              <input
+                id="input-api-key"
+                type="password"
+                placeholder="AIza..."
+                autocomplete="off"
+              />
+              <button class="btn" id="btn-toggle-key-vis" type="button">Show</button>
+              <button class="btn" id="btn-check-models" type="button">Check Key & Models</button>
+            </div>
+          </label>
+
+          <label class="field">
+            <span>Model A (Stronger / Balanced)</span>
+            <input id="input-model-a" type="text" placeholder="gemini-2.5-flash" />
+          </label>
+
+          <label class="field">
+            <span>Model B (Faster / Lighter)</span>
+            <input id="input-model-b" type="text" placeholder="gemini-2.5-flash-lite" />
+          </label>
+
+          <label class="field">
+            <span>JSON Schema Enforcement</span>
+            <select id="select-schema-mode">
+              <option value="api_schema">API responseSchema + Validator (Recommended)</option>
+              <option value="prompt_only">Prompt-only JSON + Validator (Stress-test retries)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Benchmark Pacing Delay (ms between calls)</span>
+            <input id="input-pacing-ms" type="number" min="0" max="60000" step="500" />
+          </label>
+        </div>
+
+        <div class="settings-footer">
+          <span class="muted-note" id="settings-status">
+            Free-tier usage is $0; avoid sending sensitive data since free-tier requests may be used to improve Google models.
+          </span>
+          <button class="btn btn-primary" id="btn-save-settings">Save Settings</button>
+        </div>
+
+        <div id="available-models-box" class="models-box" hidden>
+          <p class="models-box-title">Available generateContent models (click to assign to Model A / B):</p>
+          <div id="available-models-list" class="models-list"></div>
+        </div>
+      </section>
+
+      <div class="alert-banner" id="key-warning" hidden>
+        No API key configured yet. Click <strong>Settings</strong> above and paste your free Google AI Studio API key to stream & benchmark.
+      </div>
+
+      <!-- ASSISTANT VIEW -->
+      <main id="view-assistant" class="workspace">
+        <section class="panel input-panel">
+          <div class="panel-header">
+            <h2>Capture & Prompt</h2>
+            <div class="panel-actions">
+              <button class="btn btn-sm" id="btn-upload-image">Attach Image</button>
+              <input id="file-image-input" type="file" accept="image/*" hidden />
+              <button class="btn btn-sm" id="btn-clear-image" hidden>Remove Image</button>
+            </div>
+          </div>
+
+          <div class="capture-preview" id="capture-preview" hidden>
+            <img id="capture-img" alt="Captured tab preview" />
+            <div class="capture-meta" id="capture-meta"></div>
+          </div>
+
+          <label class="field">
+            <span>Slide / Whiteboard Notes, Selected Text, or Question (paste images here too)</span>
+            <textarea
+              id="input-prompt"
+              rows="8"
+              placeholder="Paste lecture notes, code snippet, highlighted text, or leave blank if analyzing the attached screenshot..."
+            ></textarea>
+          </label>
+
+          <div class="run-bar">
+            <button class="btn btn-primary" id="btn-generate">✨ Generate Study Pack (Stream)</button>
+            <button class="btn btn-danger" id="btn-stop-generate" hidden>Stop</button>
+            <button class="btn" id="btn-load-sample">Load Sample Note</button>
+          </div>
+        </section>
+
+        <section class="panel output-panel">
+          <div class="panel-header">
+            <div class="title-with-badge">
+              <h2>Output</h2>
+              <span class="status-pill" id="run-status-pill" data-state="idle">Idle</span>
+            </div>
+            <div class="panel-actions">
+              <button class="btn btn-sm is-active" id="view-mode-card">Study Card</button>
+              <button class="btn btn-sm" id="view-mode-raw">Live Stream / JSON</button>
+              <button class="btn btn-sm" id="btn-copy-json" disabled>Copy JSON</button>
+              <button class="btn btn-sm" id="btn-copy-md" disabled>Copy Notes</button>
+            </div>
+          </div>
+
+          <div class="retry-banner" id="retry-banner" hidden></div>
+
+          <div class="metrics-strip">
+            <div class="metric"><span>Model</span><strong id="m-model">—</strong></div>
+            <div class="metric"><span>TTFT</span><strong id="m-ttft">—</strong></div>
+            <div class="metric"><span>Total Latency</span><strong id="m-latency">—</strong></div>
+            <div class="metric"><span>Attempts</span><strong id="m-attempts">—</strong></div>
+            <div class="metric"><span>Tokens</span><strong id="m-tokens">—</strong></div>
+            <div class="metric"><span>Cost</span><strong id="m-cost">$0.00</strong></div>
+          </div>
+
+          <div id="output-card" class="study-card-view">
+            <div class="empty-state">
+              Click <strong>Generate Study Pack</strong> (or load a sample note) to see live token streaming, strict schema validation, and single error-guided retry.
+            </div>
+          </div>
+
+          <pre id="output-raw" class="raw-stream-view" hidden></pre>
+        </section>
+      </main>
+
+      <!-- BENCHMARK VIEW -->
+      <main id="view-benchmark" class="benchmark-view" hidden>
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>2-Model Baseline Benchmark (8 Tasks)</h2>
+              <p class="subtext">
+                Runs the exact same 8 tasks sequentially on Model A and Model B with strict JSON validation and 1 auto-retry.
+              </p>
+            </div>
+            <div class="panel-actions">
+              <button class="btn btn-primary" id="btn-run-benchmark">Run Benchmark</button>
+              <button class="btn btn-danger" id="btn-stop-benchmark" hidden>Stop</button>
+              <button class="btn" id="btn-copy-table" disabled>Copy Markdown Table</button>
+              <button class="btn" id="btn-export-bench" disabled>Export JSON</button>
+            </div>
+          </div>
+
+          <div class="progress-wrap" id="bench-progress-wrap" hidden>
+            <div class="progress-bar"><div class="progress-fill" id="bench-progress-fill"></div></div>
+            <span class="progress-text" id="bench-progress-text">Starting...</span>
+          </div>
+
+          <div class="bench-live-stream" id="bench-live-wrap" hidden>
+            <div class="bench-live-header" id="bench-live-header">Streaming...</div>
+            <pre id="bench-live-text"></pre>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Summary Comparison Table</h2>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="summary-table">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Tasks</th>
+                  <th>Success %</th>
+                  <th>Valid JSON (1st Try)</th>
+                  <th>Valid JSON (After Retry)</th>
+                  <th>Retries</th>
+                  <th>Avg TTFT</th>
+                  <th>Avg Latency</th>
+                  <th>Tokens</th>
+                  <th>Cost</th>
+                </tr>
+              </thead>
+              <tbody id="summary-tbody">
+                <tr>
+                  <td colspan="10" class="empty-cell">No benchmark run yet. Click <strong>Run Benchmark</strong> above.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Per-Task Details</h2>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="details-table">
+              <thead>
+                <tr>
+                  <th>Task</th>
+                  <th>Model</th>
+                  <th>1st Try JSON</th>
+                  <th>Retried</th>
+                  <th>Task Check</th>
+                  <th>TTFT</th>
+                  <th>Latency</th>
+                  <th>Notes / Error</th>
+                </tr>
+              </thead>
+              <tbody id="details-tbody">
+                <tr>
+                  <td colspan="8" class="empty-cell">Per-task results will stream in here as each task finishes.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="copilot.js"></script>
+  </body>
+</html>

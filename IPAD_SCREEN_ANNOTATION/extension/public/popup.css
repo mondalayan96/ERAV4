@@ -242,6 +242,20 @@ body {
   border-color: rgba(37, 99, 235, 0.4);
 }
 
+.action-btn-wide {
+  grid-column: 1 / -1;
+}
+
+.action-btn.is-copilot {
+  background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+  border-color: rgba(37, 99, 235, 0.28);
+}
+
+.action-btn.is-copilot:hover {
+  border-color: rgba(37, 99, 235, 0.55);
+  background: linear-gradient(135deg, #dbeafe 0%, #dcfce7 100%);
+}
+
 .action-icon {
   font-size: 18px;
   line-height: 1;

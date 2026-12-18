@@ -30,6 +30,7 @@ const buildOptions = {
     popup: path.join(__dirname, 'src/popup.ts'),
     whiteboard: path.join(__dirname, 'src/whiteboard.ts'),
     mirror: path.join(__dirname, 'src/mirror.ts'),
+    copilot: path.join(__dirname, 'src/copilot.ts'),
   },
   bundle: true,
   outdir: distDir,
