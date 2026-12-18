@@ -6,7 +6,17 @@ Master repository containing session projects.
 
 | Folder | Project | Description |
 | :--- | :--- | :--- |
-| [`IPAD_SCREEN_ANNOTATION/`](./IPAD_SCREEN_ANNOTATION/README.md) | **InkBridge** | Real-time iPad-to-Laptop teaching & screen-annotation system (Chrome Extension MV3 + iPad Safari PWA + Node.js/TypeScript WebSocket & WebRTC signaling server) |
+| [`IPAD_SCREEN_ANNOTATION/`](./IPAD_SCREEN_ANNOTATION/README.md) | **InkBridge + AI Study Copilot** | Real-time iPad-to-Laptop teaching & screen-annotation system (Chrome Extension MV3 + iPad Safari PWA + WebSocket/WebRTC server) with **AI Study Copilot** (streaming Gemini JSON, strict schema validation + single auto-retry, and 2-model benchmark) |
+| [`IPAD_SCREEN_ANNOTATION/homework/`](./IPAD_SCREEN_ANNOTATION/homework/SESSION2_REPORT.md) | **Session 2 Report & Results** | 8-task baseline benchmark comparing two free-tier Google models with full Markdown report and raw JSON export |
+
+### Session 2 Benchmark Snapshot (`api_schema`, 8 Tasks)
+
+| Model | Tasks | Success % | Valid JSON (1st Try) % | Valid JSON (After 1 Retry) % | Retries | Avg TTFT (ms) | Avg Latency (ms) | Tokens | Cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `gemini-3-flash-preview` | 8 | 100% (8/8) | 100% | 100% | 0 | 5093 | 6098 | 12405 | $0.00 (free tier) |
+| `gemini-3.1-flash-lite` | 8 | 100% (8/8) | 100% | 100% | 0 | 590 | 1486 | 7519 | $0.00 (free tier) |
+
+See [`IPAD_SCREEN_ANNOTATION/homework/SESSION2_REPORT.md`](./IPAD_SCREEN_ANNOTATION/homework/SESSION2_REPORT.md) and [`benchmark-results-2026-12-18.json`](./IPAD_SCREEN_ANNOTATION/homework/benchmark-results-2026-12-18.json) for full per-task results.
 
 ---
 
@@ -31,5 +41,6 @@ Then in **Google Chrome**:
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Click **Load unpacked** and select `ERAV4/IPAD_SCREEN_ANNOTATION/extension/dist`.
 3. Click the **InkBridge** extension icon and scan the QR code from your iPad.
+4. *(AI Study Copilot)* Click **✨ AI Study Copilot** in the popup (or **✨ AI Copilot** in the Whiteboard top bar), add your free Google AI Studio API key in **Settings**, and run streaming JSON generation or the 8-task 2-model benchmark.
 
 See [`IPAD_SCREEN_ANNOTATION/README.md`](./IPAD_SCREEN_ANNOTATION/README.md) for full usage, controls, and troubleshooting.

@@ -133,19 +133,22 @@ npm run dev:ipad
 │       ├── toolbar.ts        # Thumb-friendly floating toolbar (ink, fade, eraser, lock)
 │       └── styles.css
 ├── extension/            # Chrome Extension (Manifest V3)
-│   ├── public/               # manifest.json, popup.html/css, whiteboard.html/css, offscreen.html, icons
-│   ├── build.mjs             # esbuild bundler for background, offscreen, content, popup, whiteboard
+│   ├── public/               # manifest.json, popup, whiteboard, mirror, copilot HTML/CSS, offscreen.html, icons
+│   ├── build.mjs             # esbuild bundler for background, offscreen, content, popup, whiteboard, mirror, copilot
 │   └── src/
 │       ├── ext-messages.ts   # Typed internal MV3 messaging contracts
 │       ├── offscreen.ts      # Offscreen WebRTC DataChannel + WebSocket signaling + StrokeEngine state
-│       ├── background.ts     # Service worker: tab injection, offscreen lifecycle, PNG snapshot
+│       ├── background.ts     # Service worker: tab injection, offscreen lifecycle, PNG snapshot, Copilot capture
 │       ├── content.ts        # Shadow-DOM transparent click-through <canvas> overlay
-│       ├── whiteboard.ts     # Standalone Blank Whiteboard fallback tab + PNG export
+│       ├── whiteboard.ts     # Standalone Blank Whiteboard fallback tab + PNG/PDF export + AI Copilot trigger
 │       ├── copilot.ts        # AI Study Copilot: streaming Gemini JSON, retry & 2-model benchmark
 │       ├── copilot-schema.ts # Strict StudyPack JSON Schema & runtime validator
 │       ├── copilot-gemini.ts # Free-tier Gemini SSE streaming client + single auto-retry
 │       ├── copilot-benchmarks.ts # 8-task baseline evaluation suite & Markdown table exporter
 │       └── popup.ts          # QR code pairing, 6-char room code, LAN auto-detect, quick controls
+├── homework/             # Session 2 homework report & raw benchmark JSON export
+│   ├── SESSION2_REPORT.md
+│   └── benchmark-results-2026-12-18.json
 └── scripts/              # macOS LaunchAgent install/uninstall scripts for zero-terminal auto-start
 ```
 
@@ -158,7 +161,7 @@ npm run dev:ipad
 
 ## AI Study Copilot (Streaming JSON + Validation Retry + 2-Model Benchmark)
 
-Click **✨ AI Study Copilot** inside the InkBridge extension popup to open the Copilot tab (`copilot.html`). It automatically captures the active browser tab screenshot and any highlighted text (and works even when the signaling server is offline).
+Click **✨ AI Study Copilot** inside the InkBridge extension popup — or **✨ AI Copilot** in the Whiteboard top bar — to open the Copilot tab (`copilot.html`). It automatically captures the active browser tab (or whiteboard canvas + code card text) and any highlighted text, and works even when the signaling server is offline.
 
 ### Key Features
 - **2 Free-Tier Google Models (single Google AI Studio API key):**
@@ -169,6 +172,13 @@ Click **✨ AI Study Copilot** inside the InkBridge extension popup to open the 
 - **Strict JSON Schema + Single Auto-Retry:** Validates every reply against the `StudyPack` schema (`title`, `summary`, `keyPoints`, `formulaOrCode`, `followUpQuestions`, `actionItems`, `confidence`). When parsing or validation fails, it automatically **retries once**, feeding the invalid reply and exact validation error message back to the model.
 - **Schema Enforcement Toggle:** Switch between `API responseSchema + Validator` and `Prompt-only JSON + Validator` to inspect retry recovery behavior.
 - **8-Task Baseline Benchmark:** Runs the same 8 tasks on both models, tracks **success %**, **valid-JSON rate (1st try & after 1 retry)**, **retries**, **avg TTFT**, **avg latency**, **tokens**, and **cost (`$0.00` free tier)**, and copies the summary as a Markdown table.
-- **Latest Homework Report & Raw Data:** See [`homework/SESSION2_REPORT.md`](./homework/SESSION2_REPORT.md) and [`homework/benchmark-results-2026-12-18.json`](./homework/benchmark-results-2026-12-18.json) (`gemini-3-flash-preview` vs `gemini-3.1-flash-lite` — both 8/8, 100% 1st-try valid JSON; `gemini-3.1-flash-lite` averaged 590 ms TTFT / 1486 ms latency vs 5093 ms / 6098 ms).
+- **Latest Homework Report & Raw Data:** See [`homework/SESSION2_REPORT.md`](./homework/SESSION2_REPORT.md) and [`homework/benchmark-results-2026-12-18.json`](./homework/benchmark-results-2026-12-18.json).
+
+### Session 2 Benchmark Results (`api_schema`, 8 Tasks)
+
+| Model | Tasks | Success % | Valid JSON (1st Try) % | Valid JSON (After 1 Retry) % | Retries | Avg TTFT (ms) | Avg Latency (ms) | Tokens | Cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `gemini-3-flash-preview` | 8 | 100% (8/8) | 100% | 100% | 0 | 5093 | 6098 | 12405 | $0.00 (free tier) |
+| `gemini-3.1-flash-lite` | 8 | 100% (8/8) | 100% | 100% | 0 | 590 | 1486 | 7519 | $0.00 (free tier) |
 
 > **Security Note:** Your Google AI Studio API key is stored locally in `chrome.storage.local` only and is never hardcoded or committed to GitHub. Free-tier API requests may be used by Google to improve models, so avoid sending sensitive data.
