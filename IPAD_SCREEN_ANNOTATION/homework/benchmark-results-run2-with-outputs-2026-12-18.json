@@ -1,0 +1,1042 @@
+{
+  "exportedAt": "2026-12-18T19:36:13.460Z",
+  "schemaMode": "api_schema",
+  "models": [
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash-preview"
+  ],
+  "summary": [
+    {
+      "model": "gemini-3.1-flash-lite",
+      "totalTasks": 8,
+      "successCount": 7,
+      "successRatePct": 88,
+      "validFirstTryCount": 8,
+      "validFirstTryPct": 100,
+      "validFinalCount": 8,
+      "validFinalPct": 100,
+      "retries": 0,
+      "avgTtftMs": 848,
+      "avgLatencyMs": 1678,
+      "totalTokens": 7499,
+      "costLabel": "$0.00 (free tier)"
+    },
+    {
+      "model": "gemini-3-flash-preview",
+      "totalTasks": 8,
+      "successCount": 8,
+      "successRatePct": 100,
+      "validFirstTryCount": 8,
+      "validFirstTryPct": 100,
+      "validFinalCount": 8,
+      "validFinalPct": 100,
+      "retries": 0,
+      "avgTtftMs": 48429,
+      "avgLatencyMs": 49502,
+      "totalTokens": 12178,
+      "costLabel": "$0.00 (free tier)"
+    }
+  ],
+  "details": [
+    {
+      "taskId": "algo-slide",
+      "taskTitle": "Algorithm Slide Recap",
+      "model": "gemini-3.1-flash-lite",
+      "prompt": "Annotated slide notes — Binary Search:\n- Requires sorted array.\n- Compare target with mid = low + Math.floor((high - low) / 2).\n- Discard half each step -> Time: O(log n), Space: O(1) iterative, O(log n) recursive.\n- Common bug: integer overflow with (low + high) / 2 or infinite loop when low/high not shifted.\n- Homework: implement lower_bound and upper_bound variants before Friday.",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "Formula & homework captured",
+      "ttftMs": 564,
+      "totalLatencyMs": 1549,
+      "promptTokens": 659,
+      "outputTokens": 371,
+      "totalTokens": 1030,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Binary Search Algorithm Fundamentals\",\n  \"summary\": \"Binary search is an efficient algorithm for finding a target value in a sorted array by repeatedly dividing the search interval in half. It offers logarithmic time complexity but requires careful implementation to avoid common bugs like integer overflow.\",\n  \"keyPoints\": [\n    \"Binary search requires a pre-sorted array to function correctly.\",\n    \"The midpoint is calculated as low + Math.floor((high - low) / 2) to prevent integer overflow.\",\n    \"Time complexity is O(log n) due to discarding half the search space each iteration.\",\n    \"Space complexity is O(1) for iterative implementations and O(log n) for recursive ones.\",\n    \"Common pitfalls include infinite loops caused by incorrect pointer updates and integer overflow errors.\"\n  ],\n  \"formulaOrCode\": [\n    \"mid = low + Math.floor((high - low) / 2)\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why is (low + high) / 2 considered a potential bug?\",\n      \"answer\": \"It can cause integer overflow if the sum of low and high exceeds the maximum value of the integer data type.\"\n    },\n    {\n      \"question\": \"What is the time complexity of binary search?\",\n      \"answer\": \"The time complexity is O(log n) because the search space is halved in every step.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Implement the lower_bound variant of binary search.\",\n    \"Implement the upper_bound variant of binary search.\",\n    \"Complete the implementation tasks before Friday.\"\n  ],\n  \"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Binary Search Algorithm Fundamentals",
+        "summary": "Binary search is an efficient algorithm for finding a target value in a sorted array by repeatedly dividing the search interval in half. It offers logarithmic time complexity but requires careful implementation to avoid common bugs like integer overflow.",
+        "keyPoints": [
+          "Binary search requires a pre-sorted array to function correctly.",
+          "The midpoint is calculated as low + Math.floor((high - low) / 2) to prevent integer overflow.",
+          "Time complexity is O(log n) due to discarding half the search space each iteration.",
+          "Space complexity is O(1) for iterative implementations and O(log n) for recursive ones.",
+          "Common pitfalls include infinite loops caused by incorrect pointer updates and integer overflow errors."
+        ],
+        "formulaOrCode": [
+          "mid = low + Math.floor((high - low) / 2)"
+        ],
+        "followUpQuestions": [
+          {
+            "question": "Why is (low + high) / 2 considered a potential bug?",
+            "answer": "It can cause integer overflow if the sum of low and high exceeds the maximum value of the integer data type."
+          },
+          {
+            "question": "What is the time complexity of binary search?",
+            "answer": "The time complexity is O(log n) because the search space is halved in every step."
+          }
+        ],
+        "actionItems": [
+          "Implement the lower_bound variant of binary search.",
+          "Implement the upper_bound variant of binary search.",
+          "Complete the implementation tasks before Friday."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Binary Search Algorithm Fundamentals\",\n  \"summary\": \"Binary search is an efficient algorithm for finding a target value in a sorted array by repeatedly dividing the search interval in half. It offers logarithmic time complexity but requires careful implementation to avoid common bugs like integer overflow.\",\n  \"keyPoints\": [\n    \"Binary search requires a pre-sorted array to function correctly.\",\n    \"The midpoint is calculated as low + Math.floor((high - low) / 2) to prevent integer overflow.\",\n    \"Time complexity is O(log n) due to discarding half the search space each iteration.\",\n    \"Space complexity is O(1) for iterative implementations and O(log n) for recursive ones.\",\n    \"Common pitfalls include infinite loops caused by incorrect pointer updates and integer overflow errors.\"\n  ],\n  \"formulaOrCode\": [\n    \"mid = low + Math.floor((high - low) / 2)\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why is (low + high) / 2 considered a potential bug?\",\n      \"answer\": \"It can cause integer overflow if the sum of low and high exceeds the maximum value of the integer data type.\"\n    },\n    {\n      \"question\": \"What is the time complexity of binary search?\",\n      \"answer\": \"The time complexity is O(log n) because the search space is halved in every step.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Implement the lower_bound variant of binary search.\",\n    \"Implement the upper_bound variant of binary search.\",\n    \"Complete the implementation tasks before Friday.\"\n  ],\n  \"confidence\": \"high\"\n}",
+          "ttftMs": 564,
+          "latencyMs": 1548,
+          "promptTokens": 659,
+          "outputTokens": 371,
+          "totalTokens": 1030,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "physics-whiteboard",
+      "taskTitle": "Physics Derivation Notes",
+      "model": "gemini-3.1-flash-lite",
+      "prompt": "Whiteboard sketch notes — Kinematics under constant acceleration:\nv = v0 + a*t\nx = x0 + v0*t + 0.5*a*t^2\nEliminate t to get v^2 = v0^2 + 2*a*(x - x0).\nReminder: only valid when acceleration a is constant!",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "3 equations extracted",
+      "ttftMs": 705,
+      "totalLatencyMs": 1521,
+      "promptTokens": 630,
+      "outputTokens": 333,
+      "totalTokens": 963,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Kinematics Equations for Constant Acceleration\",\n  \"summary\": \"This note outlines the fundamental kinematic equations used to describe motion under conditions of constant acceleration.\",\n  \"keyPoints\": [\n    \"The equations describe velocity and position over time.\",\n    \"The third equation is derived by eliminating time (t) from the velocity and position formulas.\",\n    \"These equations are strictly applicable only when acceleration remains constant.\"\n  ],\n  \"formulaOrCode\": [\n    \"v = v0 + a*t\",\n    \"x = x0 + v0*t + 0.5*a*t^2\",\n    \"v^2 = v0^2 + 2*a*(x - x0)\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Under what condition are these kinematic equations valid?\",\n      \"answer\": \"These equations are only valid when the acceleration (a) is constant.\"\n    },\n    {\n      \"question\": \"How is the equation v^2 = v0^2 + 2*a*(x - x0) derived?\",\n      \"answer\": \"It is derived by eliminating the variable 't' from the standard velocity and position equations.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Verify the constant acceleration assumption before applying these formulas to physics problems.\",\n    \"Practice deriving the third equation by substituting t from the velocity formula into the position formula.\"\n  ],\n  \"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Kinematics Equations for Constant Acceleration",
+        "summary": "This note outlines the fundamental kinematic equations used to describe motion under conditions of constant acceleration.",
+        "keyPoints": [
+          "The equations describe velocity and position over time.",
+          "The third equation is derived by eliminating time (t) from the velocity and position formulas.",
+          "These equations are strictly applicable only when acceleration remains constant."
+        ],
+        "formulaOrCode": [
+          "v = v0 + a*t",
+          "x = x0 + v0*t + 0.5*a*t^2",
+          "v^2 = v0^2 + 2*a*(x - x0)"
+        ],
+        "followUpQuestions": [
+          {
+            "question": "Under what condition are these kinematic equations valid?",
+            "answer": "These equations are only valid when the acceleration (a) is constant."
+          },
+          {
+            "question": "How is the equation v^2 = v0^2 + 2*a*(x - x0) derived?",
+            "answer": "It is derived by eliminating the variable 't' from the standard velocity and position equations."
+          }
+        ],
+        "actionItems": [
+          "Verify the constant acceleration assumption before applying these formulas to physics problems.",
+          "Practice deriving the third equation by substituting t from the velocity formula into the position formula."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Kinematics Equations for Constant Acceleration\",\n  \"summary\": \"This note outlines the fundamental kinematic equations used to describe motion under conditions of constant acceleration.\",\n  \"keyPoints\": [\n    \"The equations describe velocity and position over time.\",\n    \"The third equation is derived by eliminating time (t) from the velocity and position formulas.\",\n    \"These equations are strictly applicable only when acceleration remains constant.\"\n  ],\n  \"formulaOrCode\": [\n    \"v = v0 + a*t\",\n    \"x = x0 + v0*t + 0.5*a*t^2\",\n    \"v^2 = v0^2 + 2*a*(x - x0)\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Under what condition are these kinematic equations valid?\",\n      \"answer\": \"These equations are only valid when the acceleration (a) is constant.\"\n    },\n    {\n      \"question\": \"How is the equation v^2 = v0^2 + 2*a*(x - x0) derived?\",\n      \"answer\": \"It is derived by eliminating the variable 't' from the standard velocity and position equations.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Verify the constant acceleration assumption before applying these formulas to physics problems.\",\n    \"Practice deriving the third equation by substituting t from the velocity formula into the position formula.\"\n  ],\n  \"confidence\": \"high\"\n}",
+          "ttftMs": 705,
+          "latencyMs": 1521,
+          "promptTokens": 630,
+          "outputTokens": 333,
+          "totalTokens": 963,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "code-debug",
+      "taskTitle": "TypeScript Bug Triage",
+      "model": "gemini-3.1-flash-lite",
+      "prompt": "Code card from live session:\nfunction average(nums: number[]): number {\n  let sum = 0;\n  for (let i = 0; i <= nums.length; i++) sum += nums[i];\n  return sum / nums.length;\n}\nNote: returning NaN when called with [10, 20, 30]. Also check empty array case.",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "Bug & empty-array guard covered",
+      "ttftMs": 790,
+      "totalLatencyMs": 1785,
+      "promptTokens": 638,
+      "outputTokens": 404,
+      "totalTokens": 1042,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Debugging TypeScript Array Average Function\",\n  \"summary\": \"An analysis of a TypeScript function designed to calculate the average of an array, identifying an off-by-one error in the loop condition and potential issues with empty arrays.\",\n  \"keyPoints\": [\n    \"The current loop condition 'i <= nums.length' causes an out-of-bounds access at the final iteration.\",\n    \"Accessing an index equal to the array length returns 'undefined', which results in 'NaN' when added to the sum.\",\n    \"The function lacks a guard clause to handle empty arrays, which would result in division by zero.\",\n    \"The loop should be corrected to 'i < nums.length' to iterate only over valid indices.\"\n  ],\n  \"formulaOrCode\": [\n    \"function average(nums: number[]): number { let sum = 0; for (let i = 0; i <= nums.length; i++) sum += nums[i]; return sum / nums.length; }\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why does the current function return NaN?\",\n      \"answer\": \"The loop runs one extra time where nums[i] is undefined, causing the sum to become NaN.\"\n    },\n    {\n      \"question\": \"How should the empty array case be handled?\",\n      \"answer\": \"Add a check at the start of the function to return 0 or throw an error if nums.length is 0.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Change the loop condition from 'i <= nums.length' to 'i < nums.length'.\",\n    \"Add an 'if (nums.length === 0) return 0;' check at the beginning of the function.\"\n  ],\n  \"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Debugging TypeScript Array Average Function",
+        "summary": "An analysis of a TypeScript function designed to calculate the average of an array, identifying an off-by-one error in the loop condition and potential issues with empty arrays.",
+        "keyPoints": [
+          "The current loop condition 'i <= nums.length' causes an out-of-bounds access at the final iteration.",
+          "Accessing an index equal to the array length returns 'undefined', which results in 'NaN' when added to the sum.",
+          "The function lacks a guard clause to handle empty arrays, which would result in division by zero.",
+          "The loop should be corrected to 'i < nums.length' to iterate only over valid indices."
+        ],
+        "formulaOrCode": [
+          "function average(nums: number[]): number { let sum = 0; for (let i = 0; i <= nums.length; i++) sum += nums[i]; return sum / nums.length; }"
+        ],
+        "followUpQuestions": [
+          {
+            "question": "Why does the current function return NaN?",
+            "answer": "The loop runs one extra time where nums[i] is undefined, causing the sum to become NaN."
+          },
+          {
+            "question": "How should the empty array case be handled?",
+            "answer": "Add a check at the start of the function to return 0 or throw an error if nums.length is 0."
+          }
+        ],
+        "actionItems": [
+          "Change the loop condition from 'i <= nums.length' to 'i < nums.length'.",
+          "Add an 'if (nums.length === 0) return 0;' check at the beginning of the function."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Debugging TypeScript Array Average Function\",\n  \"summary\": \"An analysis of a TypeScript function designed to calculate the average of an array, identifying an off-by-one error in the loop condition and potential issues with empty arrays.\",\n  \"keyPoints\": [\n    \"The current loop condition 'i <= nums.length' causes an out-of-bounds access at the final iteration.\",\n    \"Accessing an index equal to the array length returns 'undefined', which results in 'NaN' when added to the sum.\",\n    \"The function lacks a guard clause to handle empty arrays, which would result in division by zero.\",\n    \"The loop should be corrected to 'i < nums.length' to iterate only over valid indices.\"\n  ],\n  \"formulaOrCode\": [\n    \"function average(nums: number[]): number { let sum = 0; for (let i = 0; i <= nums.length; i++) sum += nums[i]; return sum / nums.length; }\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why does the current function return NaN?\",\n      \"answer\": \"The loop runs one extra time where nums[i] is undefined, causing the sum to become NaN.\"\n    },\n    {\n      \"question\": \"How should the empty array case be handled?\",\n      \"answer\": \"Add a check at the start of the function to return 0 or throw an error if nums.length is 0.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Change the loop condition from 'i <= nums.length' to 'i < nums.length'.\",\n    \"Add an 'if (nums.length === 0) return 0;' check at the beginning of the function.\"\n  ],\n  \"confidence\": \"high\"\n}",
+          "ttftMs": 790,
+          "latencyMs": 1785,
+          "promptTokens": 638,
+          "outputTokens": 404,
+          "totalTokens": 1042,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "messy-bullets",
+      "taskTitle": "Messy Lecture Bullets",
+      "model": "gemini-3.1-flash-lite",
+      "prompt": "tcp vs udp quick dump:\ntcp handshake syn syn-ack ack reliable ordered slower retries\nudp no handshake fast lossy ok for video call gaming webrtc data channel\ninkbridge uses webrtc ordered datachannel + ws fallback",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "4 points, 2 Q&As",
+      "ttftMs": 537,
+      "totalLatencyMs": 1381,
+      "promptTokens": 602,
+      "outputTokens": 341,
+      "totalTokens": 943,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Comparison of TCP and UDP Protocols\",\n  \"summary\": \"TCP and UDP are fundamental transport layer protocols with distinct characteristics regarding reliability, speed, and use cases. TCP provides ordered, reliable delivery via a handshake, while UDP prioritizes speed by omitting handshakes and error correction.\",\n  \"keyPoints\": [\n    \"TCP uses a three-way handshake (SYN, SYN-ACK, ACK) to establish connections.\",\n    \"TCP ensures data is reliable and ordered, but is slower due to overhead and retries.\",\n    \"UDP is connectionless, faster, and loss-tolerant, making it suitable for real-time applications like video calls and gaming.\",\n    \"InkBridge utilizes WebRTC ordered data channels with WebSocket fallback for its connectivity.\"\n  ],\n  \"formulaOrCode\": [],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why is TCP considered slower than UDP?\",\n      \"answer\": \"TCP is slower because it requires a connection handshake, ensures ordered delivery, and performs retries for lost packets, all of which add latency.\"\n    },\n    {\n      \"question\": \"What is the primary use case for UDP?\",\n      \"answer\": \"UDP is ideal for applications where speed is prioritized over perfect reliability, such as live video streaming, gaming, and real-time communication.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Research the specific mechanisms of WebRTC data channels.\",\n    \"Compare the latency differences between WebSocket and WebRTC in a network test.\"\n  ],\n  \"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Comparison of TCP and UDP Protocols",
+        "summary": "TCP and UDP are fundamental transport layer protocols with distinct characteristics regarding reliability, speed, and use cases. TCP provides ordered, reliable delivery via a handshake, while UDP prioritizes speed by omitting handshakes and error correction.",
+        "keyPoints": [
+          "TCP uses a three-way handshake (SYN, SYN-ACK, ACK) to establish connections.",
+          "TCP ensures data is reliable and ordered, but is slower due to overhead and retries.",
+          "UDP is connectionless, faster, and loss-tolerant, making it suitable for real-time applications like video calls and gaming.",
+          "InkBridge utilizes WebRTC ordered data channels with WebSocket fallback for its connectivity."
+        ],
+        "formulaOrCode": [],
+        "followUpQuestions": [
+          {
+            "question": "Why is TCP considered slower than UDP?",
+            "answer": "TCP is slower because it requires a connection handshake, ensures ordered delivery, and performs retries for lost packets, all of which add latency."
+          },
+          {
+            "question": "What is the primary use case for UDP?",
+            "answer": "UDP is ideal for applications where speed is prioritized over perfect reliability, such as live video streaming, gaming, and real-time communication."
+          }
+        ],
+        "actionItems": [
+          "Research the specific mechanisms of WebRTC data channels.",
+          "Compare the latency differences between WebSocket and WebRTC in a network test."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Comparison of TCP and UDP Protocols\",\n  \"summary\": \"TCP and UDP are fundamental transport layer protocols with distinct characteristics regarding reliability, speed, and use cases. TCP provides ordered, reliable delivery via a handshake, while UDP prioritizes speed by omitting handshakes and error correction.\",\n  \"keyPoints\": [\n    \"TCP uses a three-way handshake (SYN, SYN-ACK, ACK) to establish connections.\",\n    \"TCP ensures data is reliable and ordered, but is slower due to overhead and retries.\",\n    \"UDP is connectionless, faster, and loss-tolerant, making it suitable for real-time applications like video calls and gaming.\",\n    \"InkBridge utilizes WebRTC ordered data channels with WebSocket fallback for its connectivity.\"\n  ],\n  \"formulaOrCode\": [],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why is TCP considered slower than UDP?\",\n      \"answer\": \"TCP is slower because it requires a connection handshake, ensures ordered delivery, and performs retries for lost packets, all of which add latency.\"\n    },\n    {\n      \"question\": \"What is the primary use case for UDP?\",\n      \"answer\": \"UDP is ideal for applications where speed is prioritized over perfect reliability, such as live video streaming, gaming, and real-time communication.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Research the specific mechanisms of WebRTC data channels.\",\n    \"Compare the latency differences between WebSocket and WebRTC in a network test.\"\n  ],\n  \"confidence\": \"high\"\n}",
+          "ttftMs": 537,
+          "latencyMs": 1381,
+          "promptTokens": 602,
+          "outputTokens": 341,
+          "totalTokens": 943,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "article-excerpt",
+      "taskTitle": "Web Article Excerpt",
+      "model": "gemini-3.1-flash-lite",
+      "prompt": "Excerpt: Chrome Manifest V3 replaces persistent background pages with event-driven service workers.\nService workers suspend after ~30 seconds of inactivity, so state must be persisted in chrome.storage rather than global variables.\nWhen persistent APIs like WebRTC are needed, extensions use an offscreen document created with chrome.offscreen.createDocument.",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "Core MV3 concepts preserved",
+      "ttftMs": 1934,
+      "totalLatencyMs": 2776,
+      "promptTokens": 621,
+      "outputTokens": 316,
+      "totalTokens": 937,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Chrome Manifest V3 Architecture Overview\",\n  \"summary\": \"Chrome Manifest V3 transitions extensions from persistent background pages to event-driven service workers, requiring new approaches for state management and persistent API usage.\",\n  \"keyPoints\": [\n    \"Persistent background pages are replaced by event-driven service workers.\",\n    \"Service workers suspend after approximately 30 seconds of inactivity.\",\n    \"Global variables are not suitable for long-term state; use chrome.storage instead.\",\n    \"Offscreen documents are required for persistent APIs like WebRTC.\"\n  ],\n  \"formulaOrCode\": [\n    \"chrome.storage\",\n    \"chrome.offscreen.createDocument()\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why can't global variables be used for state in Manifest V3?\",\n      \"answer\": \"Because service workers suspend after 30 seconds of inactivity, causing global variables to be cleared.\"\n    },\n    {\n      \"question\": \"How do you handle persistent APIs like WebRTC in Manifest V3?\",\n      \"answer\": \"You must create an offscreen document using the chrome.offscreen.createDocument API.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Refactor existing background scripts to use chrome.storage for state persistence.\",\n    \"Implement offscreen documents for any features requiring persistent APIs.\"\n  ],\n  \"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Chrome Manifest V3 Architecture Overview",
+        "summary": "Chrome Manifest V3 transitions extensions from persistent background pages to event-driven service workers, requiring new approaches for state management and persistent API usage.",
+        "keyPoints": [
+          "Persistent background pages are replaced by event-driven service workers.",
+          "Service workers suspend after approximately 30 seconds of inactivity.",
+          "Global variables are not suitable for long-term state; use chrome.storage instead.",
+          "Offscreen documents are required for persistent APIs like WebRTC."
+        ],
+        "formulaOrCode": [
+          "chrome.storage",
+          "chrome.offscreen.createDocument()"
+        ],
+        "followUpQuestions": [
+          {
+            "question": "Why can't global variables be used for state in Manifest V3?",
+            "answer": "Because service workers suspend after 30 seconds of inactivity, causing global variables to be cleared."
+          },
+          {
+            "question": "How do you handle persistent APIs like WebRTC in Manifest V3?",
+            "answer": "You must create an offscreen document using the chrome.offscreen.createDocument API."
+          }
+        ],
+        "actionItems": [
+          "Refactor existing background scripts to use chrome.storage for state persistence.",
+          "Implement offscreen documents for any features requiring persistent APIs."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Chrome Manifest V3 Architecture Overview\",\n  \"summary\": \"Chrome Manifest V3 transitions extensions from persistent background pages to event-driven service workers, requiring new approaches for state management and persistent API usage.\",\n  \"keyPoints\": [\n    \"Persistent background pages are replaced by event-driven service workers.\",\n    \"Service workers suspend after approximately 30 seconds of inactivity.\",\n    \"Global variables are not suitable for long-term state; use chrome.storage instead.\",\n    \"Offscreen documents are required for persistent APIs like WebRTC.\"\n  ],\n  \"formulaOrCode\": [\n    \"chrome.storage\",\n    \"chrome.offscreen.createDocument()\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why can't global variables be used for state in Manifest V3?\",\n      \"answer\": \"Because service workers suspend after 30 seconds of inactivity, causing global variables to be cleared.\"\n    },\n    {\n      \"question\": \"How do you handle persistent APIs like WebRTC in Manifest V3?\",\n      \"answer\": \"You must create an offscreen document using the chrome.offscreen.createDocument API.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Refactor existing background scripts to use chrome.storage for state persistence.\",\n    \"Implement offscreen documents for any features requiring persistent APIs.\"\n  ],\n  \"confidence\": \"high\"\n}",
+          "ttftMs": 1934,
+          "latencyMs": 2776,
+          "promptTokens": 621,
+          "outputTokens": 316,
+          "totalTokens": 937,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "minimal-ambiguous",
+      "taskTitle": "Minimal Ambiguous Note",
+      "model": "gemini-3.1-flash-lite",
+      "prompt": "fix auth later, check token expiry",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": false,
+      "criterionNote": "Expected confidence=low, got \"medium\"",
+      "ttftMs": 820,
+      "totalLatencyMs": 1314,
+      "promptTokens": 559,
+      "outputTokens": 187,
+      "totalTokens": 746,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Authentication and Token Expiry Review\",\n  \"summary\": \"A reminder to address authentication implementation and verify token expiration logic.\",\n  \"keyPoints\": [\n    \"Authentication implementation is currently pending.\",\n    \"Token expiration validation needs to be verified.\"\n  ],\n  \"formulaOrCode\": [],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"What is the current status of the authentication module?\",\n      \"answer\": \"It is marked to be fixed later.\"\n    },\n    {\n      \"question\": \"What specific check is required for the token?\",\n      \"answer\": \"The token expiry needs to be checked.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Implement authentication logic.\",\n    \"Verify token expiration handling.\"\n  ],\n  \"confidence\": \"medium\"\n}",
+      "parsedOutput": {
+        "title": "Authentication and Token Expiry Review",
+        "summary": "A reminder to address authentication implementation and verify token expiration logic.",
+        "keyPoints": [
+          "Authentication implementation is currently pending.",
+          "Token expiration validation needs to be verified."
+        ],
+        "formulaOrCode": [],
+        "followUpQuestions": [
+          {
+            "question": "What is the current status of the authentication module?",
+            "answer": "It is marked to be fixed later."
+          },
+          {
+            "question": "What specific check is required for the token?",
+            "answer": "The token expiry needs to be checked."
+          }
+        ],
+        "actionItems": [
+          "Implement authentication logic.",
+          "Verify token expiration handling."
+        ],
+        "confidence": "medium"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Authentication and Token Expiry Review\",\n  \"summary\": \"A reminder to address authentication implementation and verify token expiration logic.\",\n  \"keyPoints\": [\n    \"Authentication implementation is currently pending.\",\n    \"Token expiration validation needs to be verified.\"\n  ],\n  \"formulaOrCode\": [],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"What is the current status of the authentication module?\",\n      \"answer\": \"It is marked to be fixed later.\"\n    },\n    {\n      \"question\": \"What specific check is required for the token?\",\n      \"answer\": \"The token expiry needs to be checked.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Implement authentication logic.\",\n    \"Verify token expiration handling.\"\n  ],\n  \"confidence\": \"medium\"\n}",
+          "ttftMs": 820,
+          "latencyMs": 1313,
+          "promptTokens": 559,
+          "outputTokens": 187,
+          "totalTokens": 746,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "json-escaping",
+      "taskTitle": "Quotes & Backslashes Stress Test",
+      "model": "gemini-3.1-flash-lite",
+      "prompt": "Windows path note: C:\\Users\\ayan\\Projects\\\"ERAV4\"\\README.md\nRegex sample: /^data:([^;,]+);base64,(.+)$/\nTeacher said: \"Never commit keys like \\\"AIza...\\\" inside JSON literals!\"\nAction: move secret into .env and add .env to .gitignore.",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "Escaped cleanly with snippet & action",
+      "ttftMs": 732,
+      "totalLatencyMs": 1732,
+      "promptTokens": 623,
+      "outputTokens": 371,
+      "totalTokens": 994,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Security Best Practices for Sensitive Data\",\n  \"summary\": \"This note covers file path referencing, regex patterns for base64 data, and critical security advice regarding secret management in codebases.\",\n  \"keyPoints\": [\n    \"Use absolute paths for local file references like C:\\\\Users\\\\ayan\\\\Projects\\\\\\\"ERAV4\\\"\\\\README.md.\",\n    \"Regex pattern /^data:([^;,]+);base64,(.+)$/ is used to parse base64 data URIs.\",\n    \"Hardcoding API keys or secrets in JSON literals or source code is a major security risk.\",\n    \"Sensitive data should be stored in environment files (.env) and excluded from version control via .gitignore.\"\n  ],\n  \"formulaOrCode\": [\n    \"C:\\\\Users\\\\ayan\\\\Projects\\\\\\\"ERAV4\\\"\\\\README.md\",\n    \"/^data:([^;,]+);base64,(.+)$/\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why should you add .env to .gitignore?\",\n      \"answer\": \"To prevent sensitive information like API keys or credentials from being committed to version control systems like Git.\"\n    },\n    {\n      \"question\": \"What does the regex /^data:([^;,]+);base64,(.+)$/ capture?\",\n      \"answer\": \"It captures the MIME type of the data and the actual base64 encoded content string.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Move all hardcoded secrets into a .env file.\",\n    \"Ensure .env is added to the .gitignore file immediately.\"\n  ],\n  \"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Security Best Practices for Sensitive Data",
+        "summary": "This note covers file path referencing, regex patterns for base64 data, and critical security advice regarding secret management in codebases.",
+        "keyPoints": [
+          "Use absolute paths for local file references like C:\\Users\\ayan\\Projects\\\"ERAV4\"\\README.md.",
+          "Regex pattern /^data:([^;,]+);base64,(.+)$/ is used to parse base64 data URIs.",
+          "Hardcoding API keys or secrets in JSON literals or source code is a major security risk.",
+          "Sensitive data should be stored in environment files (.env) and excluded from version control via .gitignore."
+        ],
+        "formulaOrCode": [
+          "C:\\Users\\ayan\\Projects\\\"ERAV4\"\\README.md",
+          "/^data:([^;,]+);base64,(.+)$/"
+        ],
+        "followUpQuestions": [
+          {
+            "question": "Why should you add .env to .gitignore?",
+            "answer": "To prevent sensitive information like API keys or credentials from being committed to version control systems like Git."
+          },
+          {
+            "question": "What does the regex /^data:([^;,]+);base64,(.+)$/ capture?",
+            "answer": "It captures the MIME type of the data and the actual base64 encoded content string."
+          }
+        ],
+        "actionItems": [
+          "Move all hardcoded secrets into a .env file.",
+          "Ensure .env is added to the .gitignore file immediately."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Security Best Practices for Sensitive Data\",\n  \"summary\": \"This note covers file path referencing, regex patterns for base64 data, and critical security advice regarding secret management in codebases.\",\n  \"keyPoints\": [\n    \"Use absolute paths for local file references like C:\\\\Users\\\\ayan\\\\Projects\\\\\\\"ERAV4\\\"\\\\README.md.\",\n    \"Regex pattern /^data:([^;,]+);base64,(.+)$/ is used to parse base64 data URIs.\",\n    \"Hardcoding API keys or secrets in JSON literals or source code is a major security risk.\",\n    \"Sensitive data should be stored in environment files (.env) and excluded from version control via .gitignore.\"\n  ],\n  \"formulaOrCode\": [\n    \"C:\\\\Users\\\\ayan\\\\Projects\\\\\\\"ERAV4\\\"\\\\README.md\",\n    \"/^data:([^;,]+);base64,(.+)$/\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why should you add .env to .gitignore?\",\n      \"answer\": \"To prevent sensitive information like API keys or credentials from being committed to version control systems like Git.\"\n    },\n    {\n      \"question\": \"What does the regex /^data:([^;,]+);base64,(.+)$/ capture?\",\n      \"answer\": \"It captures the MIME type of the data and the actual base64 encoded content string.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Move all hardcoded secrets into a .env file.\",\n    \"Ensure .env is added to the .gitignore file immediately.\"\n  ],\n  \"confidence\": \"high\"\n}",
+          "ttftMs": 732,
+          "latencyMs": 1732,
+          "promptTokens": 623,
+          "outputTokens": 371,
+          "totalTokens": 994,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "non-tech-announcement",
+      "taskTitle": "Non-Technical Announcement",
+      "model": "gemini-3.1-flash-lite",
+      "prompt": "Class logistics announcement:\nNext Tuesday study group moves from Room 204 to Room 310 at 6:00 PM.\nPlease bring printed worksheets and arrive 10 minutes early for seating.",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "No hallucinated formulas; logistics captured",
+      "ttftMs": 703,
+      "totalLatencyMs": 1369,
+      "promptTokens": 597,
+      "outputTokens": 247,
+      "totalTokens": 844,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Study Group Logistics Update\",\n  \"summary\": \"The study group session scheduled for next Tuesday has been relocated to a new room and requires early arrival.\",\n  \"keyPoints\": [\n    \"New location: Room 310\",\n    \"Original location: Room 204\",\n    \"Time: 6:00 PM\",\n    \"Requirement: Bring printed worksheets\",\n    \"Instruction: Arrive 10 minutes early for seating\"\n  ],\n  \"formulaOrCode\": [],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Where is the study group meeting next Tuesday?\",\n      \"answer\": \"The study group will meet in Room 310.\"\n    },\n    {\n      \"question\": \"What should students bring to the session?\",\n      \"answer\": \"Students should bring their printed worksheets.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Print worksheets before Tuesday\",\n    \"Plan to arrive at Room 310 by 5:50 PM\"\n  ],\n  \"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Study Group Logistics Update",
+        "summary": "The study group session scheduled for next Tuesday has been relocated to a new room and requires early arrival.",
+        "keyPoints": [
+          "New location: Room 310",
+          "Original location: Room 204",
+          "Time: 6:00 PM",
+          "Requirement: Bring printed worksheets",
+          "Instruction: Arrive 10 minutes early for seating"
+        ],
+        "formulaOrCode": [],
+        "followUpQuestions": [
+          {
+            "question": "Where is the study group meeting next Tuesday?",
+            "answer": "The study group will meet in Room 310."
+          },
+          {
+            "question": "What should students bring to the session?",
+            "answer": "Students should bring their printed worksheets."
+          }
+        ],
+        "actionItems": [
+          "Print worksheets before Tuesday",
+          "Plan to arrive at Room 310 by 5:50 PM"
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Study Group Logistics Update\",\n  \"summary\": \"The study group session scheduled for next Tuesday has been relocated to a new room and requires early arrival.\",\n  \"keyPoints\": [\n    \"New location: Room 310\",\n    \"Original location: Room 204\",\n    \"Time: 6:00 PM\",\n    \"Requirement: Bring printed worksheets\",\n    \"Instruction: Arrive 10 minutes early for seating\"\n  ],\n  \"formulaOrCode\": [],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Where is the study group meeting next Tuesday?\",\n      \"answer\": \"The study group will meet in Room 310.\"\n    },\n    {\n      \"question\": \"What should students bring to the session?\",\n      \"answer\": \"Students should bring their printed worksheets.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Print worksheets before Tuesday\",\n    \"Plan to arrive at Room 310 by 5:50 PM\"\n  ],\n  \"confidence\": \"high\"\n}",
+          "ttftMs": 703,
+          "latencyMs": 1368,
+          "promptTokens": 597,
+          "outputTokens": 247,
+          "totalTokens": 844,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "algo-slide",
+      "taskTitle": "Algorithm Slide Recap",
+      "model": "gemini-3-flash-preview",
+      "prompt": "Annotated slide notes — Binary Search:\n- Requires sorted array.\n- Compare target with mid = low + Math.floor((high - low) / 2).\n- Discard half each step -> Time: O(log n), Space: O(1) iterative, O(log n) recursive.\n- Common bug: integer overflow with (low + high) / 2 or infinite loop when low/high not shifted.\n- Homework: implement lower_bound and upper_bound variants before Friday.",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "Formula & homework captured",
+      "ttftMs": 177805,
+      "totalLatencyMs": 179361,
+      "promptTokens": 659,
+      "outputTokens": 400,
+      "totalTokens": 1570,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Binary Search Algorithm Fundamentals\",\n  \"summary\": \"Binary search is an efficient search algorithm that operates on sorted arrays by repeatedly halving the search space to find a target value.\",\n  \"keyPoints\": [\n    \"Requires a sorted array as a prerequisite.\",\n    \"Time complexity is O(log n) because half of the search space is discarded at each step.\",\n    \"Iterative space complexity is O(1), while recursive space complexity is O(log n).\",\n    \"Common bugs include integer overflow and infinite loops if indices are not shifted correctly.\"\n  ],\n  \"formulaOrCode\": [\n    \"mid = low + Math.floor((high - low) / 2)\",\n    \"Time: O(log n)\",\n    \"Space: O(1) iterative, O(log n) recursive\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why is the specific midpoint formula 'low + Math.floor((high - low) / 2)' recommended?\",\n      \"answer\": \"It prevents potential integer overflow that can occur when using '(low + high) / 2' with large index values.\"\n    },\n    {\n      \"question\": \"What is the primary requirement for an array before performing a binary search?\",\n      \"answer\": \"The array must be sorted.\"\n    },\n    {\n      \"question\": \"What causes infinite loops in binary search implementations?\",\n      \"answer\": \"Infinite loops typically occur when the low or high pointers are not properly shifted after a comparison.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Implement the lower_bound variant of binary search.\",\n    \"Implement the upper_bound variant of binary search.\",\n    \"Complete implementation tasks before Friday.\"\n  ],\n  \"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Binary Search Algorithm Fundamentals",
+        "summary": "Binary search is an efficient search algorithm that operates on sorted arrays by repeatedly halving the search space to find a target value.",
+        "keyPoints": [
+          "Requires a sorted array as a prerequisite.",
+          "Time complexity is O(log n) because half of the search space is discarded at each step.",
+          "Iterative space complexity is O(1), while recursive space complexity is O(log n).",
+          "Common bugs include integer overflow and infinite loops if indices are not shifted correctly."
+        ],
+        "formulaOrCode": [
+          "mid = low + Math.floor((high - low) / 2)",
+          "Time: O(log n)",
+          "Space: O(1) iterative, O(log n) recursive"
+        ],
+        "followUpQuestions": [
+          {
+            "question": "Why is the specific midpoint formula 'low + Math.floor((high - low) / 2)' recommended?",
+            "answer": "It prevents potential integer overflow that can occur when using '(low + high) / 2' with large index values."
+          },
+          {
+            "question": "What is the primary requirement for an array before performing a binary search?",
+            "answer": "The array must be sorted."
+          },
+          {
+            "question": "What causes infinite loops in binary search implementations?",
+            "answer": "Infinite loops typically occur when the low or high pointers are not properly shifted after a comparison."
+          }
+        ],
+        "actionItems": [
+          "Implement the lower_bound variant of binary search.",
+          "Implement the upper_bound variant of binary search.",
+          "Complete implementation tasks before Friday."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Binary Search Algorithm Fundamentals\",\n  \"summary\": \"Binary search is an efficient search algorithm that operates on sorted arrays by repeatedly halving the search space to find a target value.\",\n  \"keyPoints\": [\n    \"Requires a sorted array as a prerequisite.\",\n    \"Time complexity is O(log n) because half of the search space is discarded at each step.\",\n    \"Iterative space complexity is O(1), while recursive space complexity is O(log n).\",\n    \"Common bugs include integer overflow and infinite loops if indices are not shifted correctly.\"\n  ],\n  \"formulaOrCode\": [\n    \"mid = low + Math.floor((high - low) / 2)\",\n    \"Time: O(log n)\",\n    \"Space: O(1) iterative, O(log n) recursive\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why is the specific midpoint formula 'low + Math.floor((high - low) / 2)' recommended?\",\n      \"answer\": \"It prevents potential integer overflow that can occur when using '(low + high) / 2' with large index values.\"\n    },\n    {\n      \"question\": \"What is the primary requirement for an array before performing a binary search?\",\n      \"answer\": \"The array must be sorted.\"\n    },\n    {\n      \"question\": \"What causes infinite loops in binary search implementations?\",\n      \"answer\": \"Infinite loops typically occur when the low or high pointers are not properly shifted after a comparison.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Implement the lower_bound variant of binary search.\",\n    \"Implement the upper_bound variant of binary search.\",\n    \"Complete implementation tasks before Friday.\"\n  ],\n  \"confidence\": \"high\"\n}",
+          "ttftMs": 177805,
+          "latencyMs": 179361,
+          "promptTokens": 659,
+          "outputTokens": 400,
+          "totalTokens": 1570,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "physics-whiteboard",
+      "taskTitle": "Physics Derivation Notes",
+      "model": "gemini-3-flash-preview",
+      "prompt": "Whiteboard sketch notes — Kinematics under constant acceleration:\nv = v0 + a*t\nx = x0 + v0*t + 0.5*a*t^2\nEliminate t to get v^2 = v0^2 + 2*a*(x - x0).\nReminder: only valid when acceleration a is constant!",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "3 equations extracted",
+      "ttftMs": 70646,
+      "totalLatencyMs": 71368,
+      "promptTokens": 630,
+      "outputTokens": 243,
+      "totalTokens": 1379,
+      "costUsd": 0,
+      "rawOutput": "{\"title\":\"Kinematics Under Constant Acceleration\",\"summary\":\"This study pack covers the fundamental equations of motion for objects moving with constant acceleration, relating velocity, displacement, and time.\",\"keyPoints\":[\"Kinematic equations describe motion in a straight line.\",\"Acceleration must be constant for these specific formulas to apply.\",\"The third equation is derived by eliminating the time variable from the first two.\"],\"formulaOrCode\":[\"v = v0 + a*t\",\"x = x0 + v0*t + 0.5*a*t^2\",\"v^2 = v0^2 + 2*a*(x - x0)\"],\"followUpQuestions\":[{\"question\":\"Under what condition are these kinematic equations valid?\",\"answer\":\"They are only valid when the acceleration (a) is constant.\"},{\"question\":\"How is the equation v^2 = v0^2 + 2a(x - x0) derived?\",\"answer\":\"It is derived by eliminating the time variable (t) from the other two kinematic equations.\"}],\"actionItems\":[\"Practice solving for different variables using the equations.\",\"Verify if acceleration is constant before applying these formulas in problems.\"],\"confidence\":\"high\"}",
+      "parsedOutput": {
+        "title": "Kinematics Under Constant Acceleration",
+        "summary": "This study pack covers the fundamental equations of motion for objects moving with constant acceleration, relating velocity, displacement, and time.",
+        "keyPoints": [
+          "Kinematic equations describe motion in a straight line.",
+          "Acceleration must be constant for these specific formulas to apply.",
+          "The third equation is derived by eliminating the time variable from the first two."
+        ],
+        "formulaOrCode": [
+          "v = v0 + a*t",
+          "x = x0 + v0*t + 0.5*a*t^2",
+          "v^2 = v0^2 + 2*a*(x - x0)"
+        ],
+        "followUpQuestions": [
+          {
+            "question": "Under what condition are these kinematic equations valid?",
+            "answer": "They are only valid when the acceleration (a) is constant."
+          },
+          {
+            "question": "How is the equation v^2 = v0^2 + 2a(x - x0) derived?",
+            "answer": "It is derived by eliminating the time variable (t) from the other two kinematic equations."
+          }
+        ],
+        "actionItems": [
+          "Practice solving for different variables using the equations.",
+          "Verify if acceleration is constant before applying these formulas in problems."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\"title\":\"Kinematics Under Constant Acceleration\",\"summary\":\"This study pack covers the fundamental equations of motion for objects moving with constant acceleration, relating velocity, displacement, and time.\",\"keyPoints\":[\"Kinematic equations describe motion in a straight line.\",\"Acceleration must be constant for these specific formulas to apply.\",\"The third equation is derived by eliminating the time variable from the first two.\"],\"formulaOrCode\":[\"v = v0 + a*t\",\"x = x0 + v0*t + 0.5*a*t^2\",\"v^2 = v0^2 + 2*a*(x - x0)\"],\"followUpQuestions\":[{\"question\":\"Under what condition are these kinematic equations valid?\",\"answer\":\"They are only valid when the acceleration (a) is constant.\"},{\"question\":\"How is the equation v^2 = v0^2 + 2a(x - x0) derived?\",\"answer\":\"It is derived by eliminating the time variable (t) from the other two kinematic equations.\"}],\"actionItems\":[\"Practice solving for different variables using the equations.\",\"Verify if acceleration is constant before applying these formulas in problems.\"],\"confidence\":\"high\"}",
+          "ttftMs": 70646,
+          "latencyMs": 71368,
+          "promptTokens": 630,
+          "outputTokens": 243,
+          "totalTokens": 1379,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "code-debug",
+      "taskTitle": "TypeScript Bug Triage",
+      "model": "gemini-3-flash-preview",
+      "prompt": "Code card from live session:\nfunction average(nums: number[]): number {\n  let sum = 0;\n  for (let i = 0; i <= nums.length; i++) sum += nums[i];\n  return sum / nums.length;\n}\nNote: returning NaN when called with [10, 20, 30]. Also check empty array case.",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "Bug & empty-array guard covered",
+      "ttftMs": 3756,
+      "totalLatencyMs": 5328,
+      "promptTokens": 638,
+      "outputTokens": 376,
+      "totalTokens": 1575,
+      "costUsd": 0,
+      "rawOutput": "{\n\"title\": \"Debugging TypeScript Average Function\",\n\"summary\": \"A TypeScript function for calculating averages is failing due to an off-by-one error in the loop and lack of handling for empty arrays.\",\n\"keyPoints\": [\n\"The loop condition 'i <= nums.length' causes an out-of-bounds access at the final iteration.\",\n\"Accessing nums[nums.length] returns undefined, which turns the sum into NaN.\",\n\"The function does not account for empty arrays, leading to a 0/0 division resulting in NaN.\",\n\"The correct loop condition should be 'i < nums.length'.\"\n],\n\"formulaOrCode\": [\n\"function average(nums: number[]): number {\\n  let sum = 0;\\n  for (let i = 0; i <= nums.length; i++) sum += nums[i];\\n  return sum / nums.length;\\n}\"\n],\n\"followUpQuestions\": [\n{\n\"question\": \"Why does the current code return NaN for the input [10, 20, 30]?\",\n\"answer\": \"The loop attempts to access nums[3], which is undefined. Adding undefined to the sum results in NaN.\"\n},\n{\n\"question\": \"How should the function handle an empty array input?\",\n\"answer\": \"It should include a guard clause to check if nums.length is 0 and return 0 or throw an error to avoid division by zero.\"\n}\n],\n\"actionItems\": [\n\"Change the loop condition from 'i <= nums.length' to 'i < nums.length'.\",\n\"Implement a check for empty arrays at the start of the function.\"\n],\n\"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Debugging TypeScript Average Function",
+        "summary": "A TypeScript function for calculating averages is failing due to an off-by-one error in the loop and lack of handling for empty arrays.",
+        "keyPoints": [
+          "The loop condition 'i <= nums.length' causes an out-of-bounds access at the final iteration.",
+          "Accessing nums[nums.length] returns undefined, which turns the sum into NaN.",
+          "The function does not account for empty arrays, leading to a 0/0 division resulting in NaN.",
+          "The correct loop condition should be 'i < nums.length'."
+        ],
+        "formulaOrCode": [
+          "function average(nums: number[]): number {\n  let sum = 0;\n  for (let i = 0; i <= nums.length; i++) sum += nums[i];\n  return sum / nums.length;\n}"
+        ],
+        "followUpQuestions": [
+          {
+            "question": "Why does the current code return NaN for the input [10, 20, 30]?",
+            "answer": "The loop attempts to access nums[3], which is undefined. Adding undefined to the sum results in NaN."
+          },
+          {
+            "question": "How should the function handle an empty array input?",
+            "answer": "It should include a guard clause to check if nums.length is 0 and return 0 or throw an error to avoid division by zero."
+          }
+        ],
+        "actionItems": [
+          "Change the loop condition from 'i <= nums.length' to 'i < nums.length'.",
+          "Implement a check for empty arrays at the start of the function."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n\"title\": \"Debugging TypeScript Average Function\",\n\"summary\": \"A TypeScript function for calculating averages is failing due to an off-by-one error in the loop and lack of handling for empty arrays.\",\n\"keyPoints\": [\n\"The loop condition 'i <= nums.length' causes an out-of-bounds access at the final iteration.\",\n\"Accessing nums[nums.length] returns undefined, which turns the sum into NaN.\",\n\"The function does not account for empty arrays, leading to a 0/0 division resulting in NaN.\",\n\"The correct loop condition should be 'i < nums.length'.\"\n],\n\"formulaOrCode\": [\n\"function average(nums: number[]): number {\\n  let sum = 0;\\n  for (let i = 0; i <= nums.length; i++) sum += nums[i];\\n  return sum / nums.length;\\n}\"\n],\n\"followUpQuestions\": [\n{\n\"question\": \"Why does the current code return NaN for the input [10, 20, 30]?\",\n\"answer\": \"The loop attempts to access nums[3], which is undefined. Adding undefined to the sum results in NaN.\"\n},\n{\n\"question\": \"How should the function handle an empty array input?\",\n\"answer\": \"It should include a guard clause to check if nums.length is 0 and return 0 or throw an error to avoid division by zero.\"\n}\n],\n\"actionItems\": [\n\"Change the loop condition from 'i <= nums.length' to 'i < nums.length'.\",\n\"Implement a check for empty arrays at the start of the function.\"\n],\n\"confidence\": \"high\"\n}",
+          "ttftMs": 3756,
+          "latencyMs": 5327,
+          "promptTokens": 638,
+          "outputTokens": 376,
+          "totalTokens": 1575,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "messy-bullets",
+      "taskTitle": "Messy Lecture Bullets",
+      "model": "gemini-3-flash-preview",
+      "prompt": "tcp vs udp quick dump:\ntcp handshake syn syn-ack ack reliable ordered slower retries\nudp no handshake fast lossy ok for video call gaming webrtc data channel\ninkbridge uses webrtc ordered datachannel + ws fallback",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "5 points, 3 Q&As",
+      "ttftMs": 63777,
+      "totalLatencyMs": 64940,
+      "promptTokens": 602,
+      "outputTokens": 291,
+      "totalTokens": 1642,
+      "costUsd": 0,
+      "rawOutput": "{\"title\":\"Comparison of TCP and UDP Protocols\",\"summary\":\"A concise comparison of TCP and UDP transport protocols, detailing their connection mechanisms, reliability, and specific use cases including InkBridge's implementation.\",\"keyPoints\":[\"TCP uses a three-way handshake (SYN, SYN-ACK, ACK) to ensure reliable and ordered data delivery.\",\"TCP is slower than UDP due to its retry mechanisms for lost packets.\",\"UDP lacks a handshake, making it faster but lossy, which is suitable for real-time applications.\",\"Common UDP use cases include video calls, gaming, and WebRTC data channels.\",\"InkBridge utilizes WebRTC ordered data channels with a WebSocket (WS) fallback.\"],\"formulaOrCode\":[],\"followUpQuestions\":[{\"question\":\"What are the three components of the TCP handshake?\",\"answer\":\"The three components are SYN, SYN-ACK, and ACK.\"},{\"question\":\"Why is UDP preferred for gaming and video calls?\",\"answer\":\"UDP is preferred because it is faster and the lossy nature of the protocol is acceptable for real-time data transmission.\"},{\"question\":\"What is the specific data transmission setup used by InkBridge?\",\"answer\":\"InkBridge uses WebRTC ordered data channels with a WebSocket (WS) fallback.\"}],\"actionItems\":[\"Review the differences between reliable (TCP) and lossy (UDP) data transmission.\",\"Investigate the fallback mechanism from WebRTC to WebSockets.\"],\"confidence\":\"high\"}",
+      "parsedOutput": {
+        "title": "Comparison of TCP and UDP Protocols",
+        "summary": "A concise comparison of TCP and UDP transport protocols, detailing their connection mechanisms, reliability, and specific use cases including InkBridge's implementation.",
+        "keyPoints": [
+          "TCP uses a three-way handshake (SYN, SYN-ACK, ACK) to ensure reliable and ordered data delivery.",
+          "TCP is slower than UDP due to its retry mechanisms for lost packets.",
+          "UDP lacks a handshake, making it faster but lossy, which is suitable for real-time applications.",
+          "Common UDP use cases include video calls, gaming, and WebRTC data channels.",
+          "InkBridge utilizes WebRTC ordered data channels with a WebSocket (WS) fallback."
+        ],
+        "formulaOrCode": [],
+        "followUpQuestions": [
+          {
+            "question": "What are the three components of the TCP handshake?",
+            "answer": "The three components are SYN, SYN-ACK, and ACK."
+          },
+          {
+            "question": "Why is UDP preferred for gaming and video calls?",
+            "answer": "UDP is preferred because it is faster and the lossy nature of the protocol is acceptable for real-time data transmission."
+          },
+          {
+            "question": "What is the specific data transmission setup used by InkBridge?",
+            "answer": "InkBridge uses WebRTC ordered data channels with a WebSocket (WS) fallback."
+          }
+        ],
+        "actionItems": [
+          "Review the differences between reliable (TCP) and lossy (UDP) data transmission.",
+          "Investigate the fallback mechanism from WebRTC to WebSockets."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\"title\":\"Comparison of TCP and UDP Protocols\",\"summary\":\"A concise comparison of TCP and UDP transport protocols, detailing their connection mechanisms, reliability, and specific use cases including InkBridge's implementation.\",\"keyPoints\":[\"TCP uses a three-way handshake (SYN, SYN-ACK, ACK) to ensure reliable and ordered data delivery.\",\"TCP is slower than UDP due to its retry mechanisms for lost packets.\",\"UDP lacks a handshake, making it faster but lossy, which is suitable for real-time applications.\",\"Common UDP use cases include video calls, gaming, and WebRTC data channels.\",\"InkBridge utilizes WebRTC ordered data channels with a WebSocket (WS) fallback.\"],\"formulaOrCode\":[],\"followUpQuestions\":[{\"question\":\"What are the three components of the TCP handshake?\",\"answer\":\"The three components are SYN, SYN-ACK, and ACK.\"},{\"question\":\"Why is UDP preferred for gaming and video calls?\",\"answer\":\"UDP is preferred because it is faster and the lossy nature of the protocol is acceptable for real-time data transmission.\"},{\"question\":\"What is the specific data transmission setup used by InkBridge?\",\"answer\":\"InkBridge uses WebRTC ordered data channels with a WebSocket (WS) fallback.\"}],\"actionItems\":[\"Review the differences between reliable (TCP) and lossy (UDP) data transmission.\",\"Investigate the fallback mechanism from WebRTC to WebSockets.\"],\"confidence\":\"high\"}",
+          "ttftMs": 63777,
+          "latencyMs": 64940,
+          "promptTokens": 602,
+          "outputTokens": 291,
+          "totalTokens": 1642,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "article-excerpt",
+      "taskTitle": "Web Article Excerpt",
+      "model": "gemini-3-flash-preview",
+      "prompt": "Excerpt: Chrome Manifest V3 replaces persistent background pages with event-driven service workers.\nService workers suspend after ~30 seconds of inactivity, so state must be persisted in chrome.storage rather than global variables.\nWhen persistent APIs like WebRTC are needed, extensions use an offscreen document created with chrome.offscreen.createDocument.",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "Core MV3 concepts preserved",
+      "ttftMs": 12072,
+      "totalLatencyMs": 13294,
+      "promptTokens": 621,
+      "outputTokens": 335,
+      "totalTokens": 1454,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Chrome Manifest V3 Service Workers and State Management\",\n  \"summary\": \"Manifest V3 transitions extensions from persistent background pages to event-driven service workers that require state persistence and offscreen documents for specific APIs.\",\n  \"keyPoints\": [\n    \"Service workers replace persistent background pages in Manifest V3.\",\n    \"Service workers suspend after approximately 30 seconds of inactivity.\",\n    \"State must be persisted in chrome.storage because global variables are lost upon suspension.\",\n    \"Offscreen documents are required for persistent APIs such as WebRTC.\"\n  ],\n  \"formulaOrCode\": [\n    \"chrome.storage\",\n    \"chrome.offscreen.createDocument\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why are global variables unreliable for state in Manifest V3?\",\n      \"answer\": \"Service workers suspend after about 30 seconds of inactivity, which clears any data stored in global variables.\"\n    },\n    {\n      \"question\": \"What is the recommended way to handle persistent APIs like WebRTC in MV3?\",\n      \"answer\": \"Use an offscreen document created via the chrome.offscreen.createDocument API.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Migrate background page logic to event-driven service workers.\",\n    \"Replace global variable state management with chrome.storage API calls.\",\n    \"Implement offscreen documents for features requiring persistent DOM APIs.\"\n  ],\n  \"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Chrome Manifest V3 Service Workers and State Management",
+        "summary": "Manifest V3 transitions extensions from persistent background pages to event-driven service workers that require state persistence and offscreen documents for specific APIs.",
+        "keyPoints": [
+          "Service workers replace persistent background pages in Manifest V3.",
+          "Service workers suspend after approximately 30 seconds of inactivity.",
+          "State must be persisted in chrome.storage because global variables are lost upon suspension.",
+          "Offscreen documents are required for persistent APIs such as WebRTC."
+        ],
+        "formulaOrCode": [
+          "chrome.storage",
+          "chrome.offscreen.createDocument"
+        ],
+        "followUpQuestions": [
+          {
+            "question": "Why are global variables unreliable for state in Manifest V3?",
+            "answer": "Service workers suspend after about 30 seconds of inactivity, which clears any data stored in global variables."
+          },
+          {
+            "question": "What is the recommended way to handle persistent APIs like WebRTC in MV3?",
+            "answer": "Use an offscreen document created via the chrome.offscreen.createDocument API."
+          }
+        ],
+        "actionItems": [
+          "Migrate background page logic to event-driven service workers.",
+          "Replace global variable state management with chrome.storage API calls.",
+          "Implement offscreen documents for features requiring persistent DOM APIs."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Chrome Manifest V3 Service Workers and State Management\",\n  \"summary\": \"Manifest V3 transitions extensions from persistent background pages to event-driven service workers that require state persistence and offscreen documents for specific APIs.\",\n  \"keyPoints\": [\n    \"Service workers replace persistent background pages in Manifest V3.\",\n    \"Service workers suspend after approximately 30 seconds of inactivity.\",\n    \"State must be persisted in chrome.storage because global variables are lost upon suspension.\",\n    \"Offscreen documents are required for persistent APIs such as WebRTC.\"\n  ],\n  \"formulaOrCode\": [\n    \"chrome.storage\",\n    \"chrome.offscreen.createDocument\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"Why are global variables unreliable for state in Manifest V3?\",\n      \"answer\": \"Service workers suspend after about 30 seconds of inactivity, which clears any data stored in global variables.\"\n    },\n    {\n      \"question\": \"What is the recommended way to handle persistent APIs like WebRTC in MV3?\",\n      \"answer\": \"Use an offscreen document created via the chrome.offscreen.createDocument API.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Migrate background page logic to event-driven service workers.\",\n    \"Replace global variable state management with chrome.storage API calls.\",\n    \"Implement offscreen documents for features requiring persistent DOM APIs.\"\n  ],\n  \"confidence\": \"high\"\n}",
+          "ttftMs": 12072,
+          "latencyMs": 13294,
+          "promptTokens": 621,
+          "outputTokens": 335,
+          "totalTokens": 1454,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "minimal-ambiguous",
+      "taskTitle": "Minimal Ambiguous Note",
+      "model": "gemini-3-flash-preview",
+      "prompt": "fix auth later, check token expiry",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "Correctly flagged confidence=low",
+      "ttftMs": 12406,
+      "totalLatencyMs": 12977,
+      "promptTokens": 559,
+      "outputTokens": 129,
+      "totalTokens": 1148,
+      "costUsd": 0,
+      "rawOutput": "{\"title\":\"Authentication Fixes and Token Expiry Review\",\"summary\":\"The notes indicate a need to address authentication issues and specifically verify the logic surrounding token expiration at a later time.\",\"keyPoints\":[\"Authentication system requires future fixes.\",\"Token expiry mechanisms need to be checked.\"],\"formulaOrCode\":[],\"followUpQuestions\":[{\"question\":\"What is the primary task regarding authentication?\",\"answer\":\"The task is to fix the authentication system later.\"},{\"question\":\"What specific token-related check is required?\",\"answer\":\"The token expiry needs to be verified.\"}],\"actionItems\":[\"Fix authentication system\",\"Check token expiry logic\"],\"confidence\":\"low\"}",
+      "parsedOutput": {
+        "title": "Authentication Fixes and Token Expiry Review",
+        "summary": "The notes indicate a need to address authentication issues and specifically verify the logic surrounding token expiration at a later time.",
+        "keyPoints": [
+          "Authentication system requires future fixes.",
+          "Token expiry mechanisms need to be checked."
+        ],
+        "formulaOrCode": [],
+        "followUpQuestions": [
+          {
+            "question": "What is the primary task regarding authentication?",
+            "answer": "The task is to fix the authentication system later."
+          },
+          {
+            "question": "What specific token-related check is required?",
+            "answer": "The token expiry needs to be verified."
+          }
+        ],
+        "actionItems": [
+          "Fix authentication system",
+          "Check token expiry logic"
+        ],
+        "confidence": "low"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\"title\":\"Authentication Fixes and Token Expiry Review\",\"summary\":\"The notes indicate a need to address authentication issues and specifically verify the logic surrounding token expiration at a later time.\",\"keyPoints\":[\"Authentication system requires future fixes.\",\"Token expiry mechanisms need to be checked.\"],\"formulaOrCode\":[],\"followUpQuestions\":[{\"question\":\"What is the primary task regarding authentication?\",\"answer\":\"The task is to fix the authentication system later.\"},{\"question\":\"What specific token-related check is required?\",\"answer\":\"The token expiry needs to be verified.\"}],\"actionItems\":[\"Fix authentication system\",\"Check token expiry logic\"],\"confidence\":\"low\"}",
+          "ttftMs": 12406,
+          "latencyMs": 12977,
+          "promptTokens": 559,
+          "outputTokens": 129,
+          "totalTokens": 1148,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "json-escaping",
+      "taskTitle": "Quotes & Backslashes Stress Test",
+      "model": "gemini-3-flash-preview",
+      "prompt": "Windows path note: C:\\Users\\ayan\\Projects\\\"ERAV4\"\\README.md\nRegex sample: /^data:([^;,]+);base64,(.+)$/\nTeacher said: \"Never commit keys like \\\"AIza...\\\" inside JSON literals!\"\nAction: move secret into .env and add .env to .gitignore.",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "Escaped cleanly with snippet & action",
+      "ttftMs": 17843,
+      "totalLatencyMs": 19094,
+      "promptTokens": 623,
+      "outputTokens": 325,
+      "totalTokens": 2058,
+      "costUsd": 0,
+      "rawOutput": "{\n  \"title\": \"Secure Secret Management and Data URI Regex\",\n  \"summary\": \"Guidelines on preventing sensitive API key leaks by using environment variables and a regex example for parsing base64 data URIs.\",\n  \"keyPoints\": [\n    \"Never commit API keys (e.g., starting with 'AIza...') directly in JSON literals or source code.\",\n    \"Store sensitive credentials in a .env file.\",\n    \"Ensure the .env file is added to .gitignore to prevent it from being tracked by version control.\",\n    \"Use specific regex patterns to parse components of base64 data URIs.\"\n  ],\n  \"formulaOrCode\": [\n    \"/^data:([^;,]+);base64,(.+)$/\",\n    \".env\",\n    \".gitignore\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"What is the risk of committing keys starting with 'AIza...'?\",\n      \"answer\": \"These are sensitive API keys that can be stolen and misused if exposed in a repository.\"\n    },\n    {\n      \"question\": \"How do you ensure environment variables are not uploaded to a git repository?\",\n      \"answer\": \"By adding the .env filename to the project's .gitignore file.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Move secrets from JSON literals into a .env file.\",\n    \"Add .env to the .gitignore file.\"\n  ],\n  \"confidence\": \"high\"\n}",
+      "parsedOutput": {
+        "title": "Secure Secret Management and Data URI Regex",
+        "summary": "Guidelines on preventing sensitive API key leaks by using environment variables and a regex example for parsing base64 data URIs.",
+        "keyPoints": [
+          "Never commit API keys (e.g., starting with 'AIza...') directly in JSON literals or source code.",
+          "Store sensitive credentials in a .env file.",
+          "Ensure the .env file is added to .gitignore to prevent it from being tracked by version control.",
+          "Use specific regex patterns to parse components of base64 data URIs."
+        ],
+        "formulaOrCode": [
+          "/^data:([^;,]+);base64,(.+)$/",
+          ".env",
+          ".gitignore"
+        ],
+        "followUpQuestions": [
+          {
+            "question": "What is the risk of committing keys starting with 'AIza...'?",
+            "answer": "These are sensitive API keys that can be stolen and misused if exposed in a repository."
+          },
+          {
+            "question": "How do you ensure environment variables are not uploaded to a git repository?",
+            "answer": "By adding the .env filename to the project's .gitignore file."
+          }
+        ],
+        "actionItems": [
+          "Move secrets from JSON literals into a .env file.",
+          "Add .env to the .gitignore file."
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\n  \"title\": \"Secure Secret Management and Data URI Regex\",\n  \"summary\": \"Guidelines on preventing sensitive API key leaks by using environment variables and a regex example for parsing base64 data URIs.\",\n  \"keyPoints\": [\n    \"Never commit API keys (e.g., starting with 'AIza...') directly in JSON literals or source code.\",\n    \"Store sensitive credentials in a .env file.\",\n    \"Ensure the .env file is added to .gitignore to prevent it from being tracked by version control.\",\n    \"Use specific regex patterns to parse components of base64 data URIs.\"\n  ],\n  \"formulaOrCode\": [\n    \"/^data:([^;,]+);base64,(.+)$/\",\n    \".env\",\n    \".gitignore\"\n  ],\n  \"followUpQuestions\": [\n    {\n      \"question\": \"What is the risk of committing keys starting with 'AIza...'?\",\n      \"answer\": \"These are sensitive API keys that can be stolen and misused if exposed in a repository.\"\n    },\n    {\n      \"question\": \"How do you ensure environment variables are not uploaded to a git repository?\",\n      \"answer\": \"By adding the .env filename to the project's .gitignore file.\"\n    }\n  ],\n  \"actionItems\": [\n    \"Move secrets from JSON literals into a .env file.\",\n    \"Add .env to the .gitignore file.\"\n  ],\n  \"confidence\": \"high\"\n}",
+          "ttftMs": 17843,
+          "latencyMs": 19094,
+          "promptTokens": 623,
+          "outputTokens": 325,
+          "totalTokens": 2058,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "taskId": "non-tech-announcement",
+      "taskTitle": "Non-Technical Announcement",
+      "model": "gemini-3-flash-preview",
+      "prompt": "Class logistics announcement:\nNext Tuesday study group moves from Room 204 to Room 310 at 6:00 PM.\nPlease bring printed worksheets and arrive 10 minutes early for seating.",
+      "validFirstTry": true,
+      "validAfterRetry": false,
+      "validFinal": true,
+      "retried": false,
+      "retryReason": null,
+      "taskSucceeded": true,
+      "criterionNote": "No hallucinated formulas; logistics captured",
+      "ttftMs": 29124,
+      "totalLatencyMs": 29651,
+      "promptTokens": 597,
+      "outputTokens": 171,
+      "totalTokens": 1352,
+      "costUsd": 0,
+      "rawOutput": "{\"title\":\"Study Group Logistics and Room Change\",\"summary\":\"The study group scheduled for next Tuesday at 6:00 PM has moved from Room 204 to Room 310. Attendees are required to bring printed worksheets and arrive early.\",\"keyPoints\":[\"Location moved to Room 310\",\"Meeting time is 6:00 PM next Tuesday\",\"Bring printed worksheets\",\"Arrive 10 minutes early for seating\"],\"formulaOrCode\":[],\"followUpQuestions\":[{\"question\":\"What is the new room number for the study group?\",\"answer\":\"Room 310.\"},{\"question\":\"What materials are required for the session?\",\"answer\":\"Printed worksheets.\"}],\"actionItems\":[\"Print worksheets\",\"Update calendar to Room 310\",\"Plan to arrive by 5:50 PM\"],\"confidence\":\"high\"}",
+      "parsedOutput": {
+        "title": "Study Group Logistics and Room Change",
+        "summary": "The study group scheduled for next Tuesday at 6:00 PM has moved from Room 204 to Room 310. Attendees are required to bring printed worksheets and arrive early.",
+        "keyPoints": [
+          "Location moved to Room 310",
+          "Meeting time is 6:00 PM next Tuesday",
+          "Bring printed worksheets",
+          "Arrive 10 minutes early for seating"
+        ],
+        "formulaOrCode": [],
+        "followUpQuestions": [
+          {
+            "question": "What is the new room number for the study group?",
+            "answer": "Room 310."
+          },
+          {
+            "question": "What materials are required for the session?",
+            "answer": "Printed worksheets."
+          }
+        ],
+        "actionItems": [
+          "Print worksheets",
+          "Update calendar to Room 310",
+          "Plan to arrive by 5:50 PM"
+        ],
+        "confidence": "high"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "rawText": "{\"title\":\"Study Group Logistics and Room Change\",\"summary\":\"The study group scheduled for next Tuesday at 6:00 PM has moved from Room 204 to Room 310. Attendees are required to bring printed worksheets and arrive early.\",\"keyPoints\":[\"Location moved to Room 310\",\"Meeting time is 6:00 PM next Tuesday\",\"Bring printed worksheets\",\"Arrive 10 minutes early for seating\"],\"formulaOrCode\":[],\"followUpQuestions\":[{\"question\":\"What is the new room number for the study group?\",\"answer\":\"Room 310.\"},{\"question\":\"What materials are required for the session?\",\"answer\":\"Printed worksheets.\"}],\"actionItems\":[\"Print worksheets\",\"Update calendar to Room 310\",\"Plan to arrive by 5:50 PM\"],\"confidence\":\"high\"}",
+          "ttftMs": 29124,
+          "latencyMs": 29651,
+          "promptTokens": 597,
+          "outputTokens": 171,
+          "totalTokens": 1352,
+          "valid": true,
+          "validationErrors": []
+        }
+      ],
+      "error": null
+    }
+  ]
+}

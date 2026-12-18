@@ -9,14 +9,14 @@ Master repository containing session projects.
 | [`IPAD_SCREEN_ANNOTATION/`](./IPAD_SCREEN_ANNOTATION/README.md) | **InkBridge + AI Study Copilot** | Real-time iPad-to-Laptop teaching & screen-annotation system (Chrome Extension MV3 + iPad Safari PWA + WebSocket/WebRTC server) with **AI Study Copilot** (streaming Gemini JSON, strict schema validation + single auto-retry, and 2-model benchmark) |
 | [`IPAD_SCREEN_ANNOTATION/homework/`](./IPAD_SCREEN_ANNOTATION/homework/SESSION2_REPORT.md) | **Session 2 Report & Results** | 8-task baseline benchmark comparing two free-tier Google models with full Markdown report and raw JSON export |
 
-### Session 2 Benchmark Snapshot (`api_schema`, 8 Tasks)
+### Session 2 Benchmark Snapshot (`api_schema`, 8 Tasks — Run 2 Latest)
 
 | Model | Tasks | Success % | Valid JSON (1st Try) % | Valid JSON (After 1 Retry) % | Retries | Avg TTFT (ms) | Avg Latency (ms) | Tokens | Cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `gemini-3-flash-preview` | 8 | 100% (8/8) | 100% | 100% | 0 | 5093 | 6098 | 12405 | $0.00 (free tier) |
-| `gemini-3.1-flash-lite` | 8 | 100% (8/8) | 100% | 100% | 0 | 590 | 1486 | 7519 | $0.00 (free tier) |
+| `gemini-3.1-flash-lite` | 8 | 88% (7/8) | 100% | 100% | 0 | 848 | 1678 | 7499 | $0.00 (free tier) |
+| `gemini-3-flash-preview` | 8 | 100% (8/8) | 100% | 100% | 0 | 48429 | 49502 | 12178 | $0.00 (free tier) |
 
-See [`IPAD_SCREEN_ANNOTATION/homework/SESSION2_REPORT.md`](./IPAD_SCREEN_ANNOTATION/homework/SESSION2_REPORT.md) and [`benchmark-results-2026-12-18.json`](./IPAD_SCREEN_ANNOTATION/homework/benchmark-results-2026-12-18.json) for full per-task results.
+See [`IPAD_SCREEN_ANNOTATION/homework/SESSION2_REPORT.md`](./IPAD_SCREEN_ANNOTATION/homework/SESSION2_REPORT.md), [`RUN2_CAPTURED_OUTPUTS.md`](./IPAD_SCREEN_ANNOTATION/homework/RUN2_CAPTURED_OUTPUTS.md), and raw exports ([Run 2](./IPAD_SCREEN_ANNOTATION/homework/benchmark-results-run2-with-outputs-2026-12-18.json) / [Run 1](./IPAD_SCREEN_ANNOTATION/homework/benchmark-results-2026-12-18.json)) for full per-task results.
 
 ---
 

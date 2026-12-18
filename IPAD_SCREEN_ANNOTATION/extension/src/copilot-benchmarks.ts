@@ -9,21 +9,48 @@ export interface BenchmarkTask {
   check: (data: StudyPack) => { passed: boolean; note: string };
 }
 
+export interface AttemptCapture {
+  attempt: 1 | 2;
+  rawText: string;
+  ttftMs: number | null;
+  latencyMs: number;
+  promptTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  valid: boolean;
+  validationErrors: string[];
+}
+
 export interface TaskRunRecord {
   taskId: string;
   taskTitle: string;
   model: string;
+  prompt: string;
   validFirstTry: boolean;
   validAfterRetry: boolean;
   validFinal: boolean;
   retried: boolean;
+  retryReason: string | null;
   taskSucceeded: boolean;
   criterionNote: string;
   ttftMs: number | null;
   totalLatencyMs: number;
+  promptTokens: number;
+  outputTokens: number;
   totalTokens: number;
   costUsd: number;
+  rawOutput: string;
+  parsedOutput: StudyPack | null;
+  attempts: AttemptCapture[];
   error: string | null;
+}
+
+export interface SavedBenchmarkRun {
+  exportedAt: string;
+  schemaMode: string;
+  models: string[];
+  summary: ModelSummaryRow[];
+  details: TaskRunRecord[];
 }
 
 export interface ModelSummaryRow {
@@ -270,5 +297,73 @@ export function formatSummaryMarkdownTable(rows: ModelSummaryRow[]): string {
       `| \`${r.model}\` | ${r.totalTasks} | ${r.successRatePct}% (${r.successCount}/${r.totalTasks}) | ${r.validFirstTryPct}% | ${r.validFinalPct}% | ${r.retries} | ${r.avgTtftMs ?? '—'} | ${r.avgLatencyMs} | ${r.totalTokens} | ${r.costLabel} |`
     );
   }
+  return lines.join('\n');
+}
+
+function safeFence(content: string): string {
+  return content.includes('```') ? '````' : '```';
+}
+
+export function formatBenchmarkOutputsMarkdown(run: SavedBenchmarkRun): string {
+  const lines: string[] = [
+    '# InkBridge AI Study Copilot — Benchmark Report & Captured Outputs',
+    '',
+    `- **Exported At (UTC):** \`${run.exportedAt}\``,
+    `- **Schema Mode:** \`${run.schemaMode}\``,
+    `- **Models:** ${run.models.map((m) => `\`${m}\``).join(', ')}`,
+    `- **Total Runs:** ${run.details.length}`,
+    '',
+    '## Summary Comparison Table',
+    '',
+    formatSummaryMarkdownTable(run.summary),
+    '',
+    '## Per-Task Summary',
+    '',
+    '| Task | Model | 1st Try JSON | Retried | Task Check | TTFT (ms) | Latency (ms) | Tokens | Note |',
+    '| --- | --- | :---: | :---: | :---: | ---: | ---: | ---: | --- |',
+  ];
+
+  for (const r of run.details) {
+    lines.push(
+      `| ${r.taskTitle} (\`${r.taskId}\`) | \`${r.model}\` | ${r.validFirstTry ? 'PASS' : 'FAIL'} | ${r.retried ? (r.validAfterRetry ? 'Yes (fixed)' : 'Yes (failed)') : 'No'} | ${r.taskSucceeded ? 'PASS' : 'FAIL'} | ${r.ttftMs ?? '—'} | ${r.totalLatencyMs} | ${r.totalTokens} | ${r.error ? `ERR: ${r.error}` : r.criterionNote} |`
+    );
+  }
+
+  lines.push('', '## Captured Model Outputs', '');
+
+  for (const r of run.details) {
+    const promptFence = safeFence(r.prompt);
+    const outText = r.parsedOutput
+      ? JSON.stringify(r.parsedOutput, null, 2)
+      : r.rawOutput || r.error || '(empty)';
+    const outFence = safeFence(outText);
+    const outLang = r.parsedOutput ? 'json' : 'text';
+
+    lines.push(
+      `### ${r.taskTitle} — \`${r.model}\``,
+      '',
+      `- **Task Check:** ${r.taskSucceeded ? 'PASS' : 'FAIL'} (${r.criterionNote})`,
+      `- **JSON Valid:** 1st try = ${r.validFirstTry ? 'PASS' : 'FAIL'}, Final = ${r.validFinal ? 'PASS' : 'FAIL'}, Retried = ${r.retried ? 'Yes' : 'No'}`,
+      `- **Latency / Tokens / Cost:** TTFT ${r.ttftMs ?? '—'} ms | Total ${r.totalLatencyMs} ms | Tokens ${r.totalTokens} | $0.00 (free tier)`
+    );
+
+    if (r.retryReason) {
+      lines.push(`- **Retry Reason:** ${r.retryReason}`);
+    }
+    if (r.error) {
+      lines.push(`- **Error:** ${r.error}`);
+    }
+
+    lines.push('', '**Prompt:**', `${promptFence}text`, r.prompt, promptFence);
+
+    if (r.retried && r.attempts.length > 0 && !r.attempts[0].valid) {
+      const a1 = r.attempts[0].rawText || '(empty)';
+      const a1Fence = safeFence(a1);
+      lines.push('', '**Attempt 1 Raw Output (Failed Validation):**', `${a1Fence}text`, a1, a1Fence);
+    }
+
+    lines.push('', '**Final Output:**', `${outFence}${outLang}`, outText, outFence, '');
+  }
+
   return lines.join('\n');
 }

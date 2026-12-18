@@ -180,6 +180,7 @@
               <button class="btn btn-primary" id="btn-run-benchmark">Run Benchmark</button>
               <button class="btn btn-danger" id="btn-stop-benchmark" hidden>Stop</button>
               <button class="btn" id="btn-copy-table" disabled>Copy Markdown Table</button>
+              <button class="btn" id="btn-download-md-report" disabled>Download Markdown Report</button>
               <button class="btn" id="btn-export-bench" disabled>Export JSON</button>
             </div>
           </div>
@@ -240,11 +241,12 @@
                   <th>TTFT</th>
                   <th>Latency</th>
                   <th>Notes / Error</th>
+                  <th>Output</th>
                 </tr>
               </thead>
               <tbody id="details-tbody">
                 <tr>
-                  <td colspan="8" class="empty-cell">Per-task results will stream in here as each task finishes.</td>
+                  <td colspan="9" class="empty-cell">Per-task results and captured outputs will appear here as each task finishes.</td>
                 </tr>
               </tbody>
             </table>
