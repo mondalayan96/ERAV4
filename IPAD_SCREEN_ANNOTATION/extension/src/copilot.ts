@@ -1,10 +1,14 @@
 import {
   BASELINE_TASKS,
   ModelSummaryRow,
+  SavedBenchmarkRun,
   TaskRunRecord,
+  formatBenchmarkOutputsMarkdown,
   formatSummaryMarkdownTable,
   summarizeModelRecords,
 } from './copilot-benchmarks';
+
+const COPILOT_LAST_BENCH_KEY = 'inkbridge_copilot_last_benchmark_v1';
 import {
   COPILOT_SETTINGS_KEY,
   CopilotRunResult,
@@ -79,6 +83,9 @@ class CopilotController {
   private benchAbort: AbortController | null = null;
   private benchRecords: TaskRunRecord[] = [];
   private benchSummary: ModelSummaryRow[] = [];
+  private benchExportedAt: string | null = null;
+  private benchSchemaMode: string | null = null;
+  private expandedRecordKeys = new Set<string>();
   private chipTarget: 'A' | 'B' = 'A';
 
   private tabAssistantBtn = el('tab-assistant');
@@ -127,6 +134,7 @@ class CopilotController {
   private btnRunBenchmark = el<HTMLButtonElement>('btn-run-benchmark');
   private btnStopBenchmark = el<HTMLButtonElement>('btn-stop-benchmark');
   private btnCopyTable = el<HTMLButtonElement>('btn-copy-table');
+  private btnDownloadMdReport = el<HTMLButtonElement>('btn-download-md-report');
   private btnExportBench = el<HTMLButtonElement>('btn-export-bench');
   private benchProgressWrap = el('bench-progress-wrap');
   private benchProgressFill = el('bench-progress-fill');
@@ -145,7 +153,50 @@ class CopilotController {
 
   private async bootstrap(): Promise<void> {
     await this.loadSettings();
+    await this.loadSavedBenchmark();
     await this.consumePendingCapture();
+  }
+
+  private buildSavedBenchmarkRun(): SavedBenchmarkRun {
+    const models =
+      this.benchSummary.length > 0
+        ? this.benchSummary.map((r) => r.model)
+        : [this.settings.modelA, this.settings.modelB];
+    return {
+      exportedAt: this.benchExportedAt ?? new Date().toISOString(),
+      schemaMode: this.benchSchemaMode ?? this.settings.schemaMode,
+      models,
+      summary: this.benchSummary,
+      details: this.benchRecords,
+    };
+  }
+
+  private async persistSavedBenchmark(): Promise<void> {
+    try {
+      await chrome.storage.local.set({
+        [COPILOT_LAST_BENCH_KEY]: this.buildSavedBenchmarkRun(),
+      });
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  private async loadSavedBenchmark(): Promise<void> {
+    const stored = await chrome.storage.local.get([COPILOT_LAST_BENCH_KEY]);
+    const saved = stored[COPILOT_LAST_BENCH_KEY] as SavedBenchmarkRun | undefined;
+    if (!saved || !Array.isArray(saved.details) || saved.details.length === 0) return;
+
+    this.benchRecords = saved.details;
+    this.benchSummary = saved.summary ?? [];
+    this.benchExportedAt = saved.exportedAt ?? null;
+    this.benchSchemaMode = saved.schemaMode ?? null;
+    this.renderBenchmarkTables();
+    this.btnCopyTable.disabled = this.benchSummary.length === 0;
+    this.btnDownloadMdReport.disabled = false;
+    this.btnExportBench.disabled = false;
+    this.benchProgressWrap.hidden = false;
+    this.benchProgressFill.style.width = '100%';
+    this.benchProgressText.textContent = `Loaded saved benchmark (${saved.details.length} runs from ${saved.exportedAt}).`;
   }
 
   private async loadSettings(): Promise<void> {
@@ -501,13 +552,15 @@ class CopilotController {
     if (this.benchRecords.length === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td');
-      td.colSpan = 8;
+      td.colSpan = 9;
       td.className = 'empty-cell';
-      td.textContent = 'Per-task results will appear here.';
+      td.textContent = 'Per-task results and captured outputs will appear here.';
       tr.appendChild(td);
       this.detailsTbody.appendChild(tr);
     } else {
       for (const r of this.benchRecords) {
+        const key = `${r.model}::${r.taskId}`;
+        const isExpanded = this.expandedRecordKeys.has(key);
         const tr = document.createElement('tr');
 
         const tdTask = document.createElement('td');
@@ -536,8 +589,73 @@ class CopilotController {
         const tdNote = document.createElement('td');
         tdNote.textContent = r.error ? `ERR: ${r.error}` : r.criterionNote;
 
-        tr.append(tdTask, tdModel, tdFirst, tdRetry, tdCheck, tdTtft, tdLat, tdNote);
+        const tdAction = document.createElement('td');
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'btn btn-sm';
+        toggleBtn.textContent = isExpanded ? 'Hide' : 'View';
+        toggleBtn.addEventListener('click', () => {
+          if (this.expandedRecordKeys.has(key)) {
+            this.expandedRecordKeys.delete(key);
+          } else {
+            this.expandedRecordKeys.add(key);
+          }
+          this.renderBenchmarkTables();
+        });
+        tdAction.appendChild(toggleBtn);
+
+        tr.append(tdTask, tdModel, tdFirst, tdRetry, tdCheck, tdTtft, tdLat, tdNote, tdAction);
         this.detailsTbody.appendChild(tr);
+
+        if (isExpanded) {
+          const expTr = document.createElement('tr');
+          expTr.className = 'output-expand-row';
+          const expTd = document.createElement('td');
+          expTd.colSpan = 9;
+
+          const wrap = document.createElement('div');
+          wrap.className = 'output-expand-grid';
+
+          const outText = r.parsedOutput
+            ? JSON.stringify(r.parsedOutput, null, 2)
+            : r.rawOutput || r.error || '(empty)';
+
+          const actionRow = document.createElement('div');
+          actionRow.className = 'output-expand-actions';
+          const lbl = document.createElement('span');
+          lbl.className = 'output-expand-label';
+          lbl.textContent = `Captured Output — ${r.model} → ${r.taskTitle}`;
+          const copyOneBtn = document.createElement('button');
+          copyOneBtn.type = 'button';
+          copyOneBtn.className = 'btn btn-sm';
+          copyOneBtn.textContent = 'Copy Output';
+          copyOneBtn.addEventListener('click', async () => {
+            await navigator.clipboard.writeText(outText);
+            copyOneBtn.textContent = 'Copied!';
+            setTimeout(() => (copyOneBtn.textContent = 'Copy Output'), 1200);
+          });
+          actionRow.append(lbl, copyOneBtn);
+          wrap.appendChild(actionRow);
+
+          if (r.retried && r.attempts?.length > 0 && !r.attempts[0].valid) {
+            const a1Lbl = document.createElement('span');
+            a1Lbl.className = 'output-expand-label';
+            a1Lbl.textContent = `Attempt 1 Raw Output (Retry reason: ${r.retryReason ?? 'validation failed'})`;
+            const a1Pre = document.createElement('pre');
+            a1Pre.className = 'output-expand-pre';
+            a1Pre.textContent = r.attempts[0].rawText || '(empty)';
+            wrap.append(a1Lbl, a1Pre);
+          }
+
+          const outPre = document.createElement('pre');
+          outPre.className = 'output-expand-pre';
+          outPre.textContent = outText;
+          wrap.appendChild(outPre);
+
+          expTd.appendChild(wrap);
+          expTr.appendChild(expTd);
+          this.detailsTbody.appendChild(expTr);
+        }
       }
     }
   }
@@ -558,11 +676,15 @@ class CopilotController {
 
     this.benchRecords = [];
     this.benchSummary = [];
+    this.benchExportedAt = new Date().toISOString();
+    this.benchSchemaMode = this.settings.schemaMode;
+    this.expandedRecordKeys.clear();
     this.renderBenchmarkTables();
 
     this.btnRunBenchmark.disabled = true;
     this.btnStopBenchmark.hidden = false;
     this.btnCopyTable.disabled = true;
+    this.btnDownloadMdReport.disabled = true;
     this.btnExportBench.disabled = true;
     this.benchProgressWrap.hidden = false;
     this.benchLiveWrap.hidden = false;
@@ -613,16 +735,23 @@ class CopilotController {
             taskId: task.id,
             taskTitle: task.title,
             model,
+            prompt: task.prompt,
             validFirstTry: res.validFirstTry,
             validAfterRetry: res.validAfterRetry,
             validFinal: res.ok,
             retried: res.retried,
+            retryReason: res.retryReason,
             taskSucceeded,
             criterionNote,
             ttftMs: res.firstTtftMs,
             totalLatencyMs: res.totalLatencyMs,
+            promptTokens: res.promptTokens,
+            outputTokens: res.outputTokens,
             totalTokens: res.totalTokens,
             costUsd: 0,
+            rawOutput: res.rawText,
+            parsedOutput: res.data,
+            attempts: res.attempts,
             error: res.error,
           };
 
@@ -638,6 +767,7 @@ class CopilotController {
           done += 1;
           this.benchProgressFill.style.width = `${Math.round((done / totalSteps) * 100)}%`;
           this.renderBenchmarkTables();
+          await this.persistSavedBenchmark();
 
           if (done < totalSteps && this.settings.pacingDelayMs > 0) {
             this.benchProgressText.textContent = `Cooling down ${this.settings.pacingDelayMs}ms (free-tier RPM pacing)...`;
@@ -658,7 +788,12 @@ class CopilotController {
       this.btnStopBenchmark.hidden = true;
       this.benchLiveWrap.hidden = true;
       this.btnCopyTable.disabled = this.benchSummary.length === 0;
+      this.btnDownloadMdReport.disabled = this.benchRecords.length === 0;
       this.btnExportBench.disabled = this.benchRecords.length === 0;
+      if (this.benchRecords.length > 0) {
+        this.benchExportedAt = new Date().toISOString();
+        void this.persistSavedBenchmark();
+      }
     }
   }
 
@@ -811,14 +946,19 @@ class CopilotController {
       setTimeout(() => (this.btnCopyTable.textContent = 'Copy Markdown Table'), 1400);
     });
 
+    this.btnDownloadMdReport.addEventListener('click', () => {
+      const md = formatBenchmarkOutputsMarkdown(this.buildSavedBenchmarkRun());
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `inkbridge-copilot-homework-report-${new Date().toISOString().replace(/[:.]/g, '-')}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
     this.btnExportBench.addEventListener('click', () => {
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        schemaMode: this.settings.schemaMode,
-        models: [this.settings.modelA, this.settings.modelB],
-        summary: this.benchSummary,
-        details: this.benchRecords,
-      };
+      const payload = this.buildSavedBenchmarkRun();
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
