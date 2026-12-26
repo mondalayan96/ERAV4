@@ -343,6 +343,12 @@ class IpadApp {
       onHistoryChange: () => this.syncToolbarState(),
       onSelectionChange: () => this.syncToolbarState(),
       onRequestEditCode: (item) => this.openCodeModal(item),
+      onRequestEditText: (item) => {
+        const edited = window.prompt('Edit inline text:', item.text);
+        if (edited !== null && edited.trim().length > 0) {
+          this.canvasView?.updateTextItem(item.id, edited.trim(), item.color, item.fontStyle);
+        }
+      },
     });
 
     fileInput.addEventListener('change', async () => {

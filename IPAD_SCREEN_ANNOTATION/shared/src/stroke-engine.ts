@@ -2,6 +2,7 @@ import { CodeTokenKind, ResolvedCodeLanguage, tokenizeCodeLine } from './code-fo
 import {
   AnnotationMessage,
   BoardCodeItem,
+  BoardTextItem,
   BoardTheme,
   BoardImageItem,
   BoardItem,
@@ -16,6 +17,8 @@ import {
   ShapeTool,
   StrokePoint,
   StrokeStyle,
+  TextFontStyle,
+  getTextFontOption,
 } from './protocol.js';
 import { ViewportRect } from './viewport.js';
 
@@ -476,6 +479,31 @@ export class StrokeEngine {
     return true;
   }
 
+  editTextItem(
+    itemId: string,
+    text: string,
+    color: string,
+    fontStyle: TextFontStyle,
+    fontSizeRef?: number,
+    width?: number,
+    height?: number
+  ): boolean {
+    const idx = this.items.findIndex((it) => it.id === itemId && it.kind === 'text');
+    if (idx === -1) return false;
+    const prev = this.items[idx] as BoardTextItem;
+    this.pushUndoSnapshot(this.captureSnapshot());
+    this.items[idx] = {
+      ...prev,
+      text,
+      color,
+      fontStyle,
+      fontSizeRef: fontSizeRef ?? prev.fontSizeRef,
+      width: width ?? prev.width,
+      height: height ?? prev.height,
+    };
+    return true;
+  }
+
   removeItem(itemId: string): boolean {
     const exists = this.items.some((it) => it.id === itemId);
     if (!exists) return false;
@@ -754,6 +782,16 @@ export class StrokeEngine {
           msg.width,
           msg.height
         );
+      case 'item_edit_text':
+        return this.editTextItem(
+          msg.itemId,
+          msg.text,
+          msg.color,
+          msg.fontStyle,
+          msg.fontSizeRef,
+          msg.width,
+          msg.height
+        );
       case 'item_remove':
         return this.removeItem(msg.itemId);
       case 'page_create':
@@ -921,6 +959,33 @@ export function drawBoardBackground(
   ctx.restore();
 }
 
+function drawTextItem(
+  ctx: Canvas2DContextLike,
+  item: BoardTextItem,
+  frame: ViewportRect,
+  unitScale: number
+): void {
+  const x = frame.x + item.x * frame.width;
+  const y = frame.y + item.y * frame.height;
+  const lines = item.text.split('\n');
+  const font = getTextFontOption(item.fontStyle);
+  const fontSize = Math.max(12, item.fontSizeRef * unitScale * font.scaleFactor);
+  const lineHeight = fontSize * 1.24;
+  const padX = fontSize * 0.18;
+  const padY = fontSize * 0.12;
+
+  ctx.save();
+  ctx.font = `${font.italic ? 'italic ' : ''}${font.weight} ${fontSize}px ${font.fontFamily}`;
+  ctx.fillStyle = item.color;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, x + padX, y + padY + idx * lineHeight + lineHeight / 2);
+  });
+  ctx.restore();
+}
+
 export function renderStrokeEngine(
   ctx: Canvas2DContextLike,
   engine: StrokeEngine,
@@ -931,13 +996,15 @@ export function renderStrokeEngine(
   const unitScale = Math.max(1, frame.height) / 1000;
 
   const targetPageId = options?.pageId ?? engine.getActivePageId();
-  // 1. Render board items (pasted screenshots + formatted code cards) underneath ink
+  // 1. Render board items (pasted screenshots, formatted code cards & editable inline text) underneath ink
   const items = engine.getActiveItems(targetPageId);
   for (const item of items) {
     if (item.kind === 'image') {
       drawImageItem(ctx, item, frame, options);
     } else if (item.kind === 'code') {
       drawCodeItem(ctx, item, frame, unitScale);
+    } else if (item.kind === 'text') {
+      drawTextItem(ctx, item, frame, unitScale);
     }
 
     if (options?.selectedItemId === item.id) {

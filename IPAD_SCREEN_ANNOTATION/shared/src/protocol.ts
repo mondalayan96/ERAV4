@@ -89,7 +89,82 @@ export interface BoardCodeItem {
   createdAt: number;
 }
 
-export type BoardItem = BoardImageItem | BoardCodeItem;
+export type TextFontStyle = 'neat' | 'cursive' | 'marker' | 'clean' | 'math';
+
+export interface TextFontOption {
+  id: TextFontStyle;
+  label: string;
+  fontFamily: string;
+  weight: string;
+  italic: boolean;
+  scaleFactor: number;
+}
+
+export const TEXT_FONT_OPTIONS: readonly TextFontOption[] = [
+  {
+    id: 'neat',
+    label: 'Neat Print',
+    fontFamily: "'Noteworthy', 'Bradley Hand', 'Segoe Print', cursive",
+    weight: '700',
+    italic: false,
+    scaleFactor: 1.0,
+  },
+  {
+    id: 'cursive',
+    label: 'Cursive',
+    fontFamily: "'Snell Roundhand', 'Apple Chancery', 'Bradley Hand', 'Segoe Script', cursive",
+    weight: '600',
+    italic: true,
+    scaleFactor: 1.18,
+  },
+  {
+    id: 'marker',
+    label: 'Marker Pen',
+    fontFamily: "'Marker Felt', 'Chalkboard SE', 'Comic Sans MS', cursive",
+    weight: '600',
+    italic: false,
+    scaleFactor: 1.02,
+  },
+  {
+    id: 'clean',
+    label: 'Clean Sans',
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Rounded', 'Segoe UI', Roboto, sans-serif",
+    weight: '600',
+    italic: false,
+    scaleFactor: 0.94,
+  },
+  {
+    id: 'math',
+    label: 'Math Serif',
+    fontFamily: "'STIX Two Math', 'Cambria Math', 'Georgia', 'Times New Roman', serif",
+    weight: '600',
+    italic: true,
+    scaleFactor: 1.02,
+  },
+];
+
+export function getTextFontOption(style: TextFontStyle): TextFontOption {
+  return TEXT_FONT_OPTIONS.find((f) => f.id === style) ?? TEXT_FONT_OPTIONS[0];
+}
+
+export interface BoardTextItem {
+  kind: 'text';
+  id: string;
+  pageId: string;
+  /** Normalized 0..1 relative to Active Viewport Frame */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  text: string;
+  color: string;
+  fontStyle: TextFontStyle;
+  /** Reference font size in px at 1000px viewport height */
+  fontSizeRef: number;
+  createdAt: number;
+}
+
+export type BoardItem = BoardImageItem | BoardCodeItem | BoardTextItem;
 
 export interface StrokePoint {
   /** Normalized X coordinate (0..1) relative to Active Viewport Frame */
@@ -215,6 +290,16 @@ export type AnnotationMessage =
       code: string;
       language: Exclude<CodeLanguage, 'auto'>;
       theme: 'dark' | 'light';
+      width?: number;
+      height?: number;
+    }
+  | {
+      type: 'item_edit_text';
+      itemId: string;
+      text: string;
+      color: string;
+      fontStyle: TextFontStyle;
+      fontSizeRef?: number;
       width?: number;
       height?: number;
     }

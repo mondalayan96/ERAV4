@@ -22,18 +22,117 @@
         <button id="wb-add-image" class="wb-btn" title="Insert image or press Cmd+V to paste screenshot">🖼️ Image</button>
         <button id="wb-add-code" class="wb-btn" title="Insert auto-formatted code card">&lt;/&gt; Code</button>
         <button id="wb-edit-code" class="wb-btn" hidden title="Edit selected code card">✏️ Edit Code</button>
-        <button id="wb-delete-item" class="wb-btn danger" hidden title="Delete selected image/code card">Delete Item</button>
+        <button id="wb-edit-text" class="wb-btn" hidden title="Edit selected inline text">✏️ Edit Text</button>
+        <button id="wb-delete-item" class="wb-btn danger" hidden title="Delete selected item">Delete Item</button>
         <button id="wb-export-png" class="wb-btn">Export PNG</button>
         <button id="wb-export-pdf" class="wb-btn primary">Export PDF (All Pages)</button>
-        <button id="wb-open-copilot" class="wb-btn copilot" title="Send current whiteboard page to AI Study Copilot">✨ AI Copilot</button>
+        <select id="wb-notes-mode" class="wb-select" title="Auto Math Notes & Inline Handwriting Fix (triggers after 1.4s pause)">
+          <option value="off">🪄 Notes: Off</option>
+          <option value="math">🪄 Math Auto</option>
+          <option value="math_and_text">🪄 Math + Fix</option>
+        </select>
+        <select id="wb-ink-font" class="wb-select" title="Handwriting font style for in-place text & math">
+          <option value="neat">Neat Print</option>
+          <option value="cursive">Cursive</option>
+          <option value="marker">Marker Pen</option>
+          <option value="clean">Clean Sans</option>
+          <option value="math">Math Serif</option>
+        </select>
+        <button id="wb-ai-select" class="wb-btn" title="Drag a box over handwritten strokes to solve inline, fix handwriting, suggest formula/code, or explain with a diagram">✨ AI Select</button>
+        <button id="wb-toggle-agent" class="wb-btn agent" title="Toggle in-tab AI Agent drawer">🤖 Agent</button>
+        <button id="wb-open-copilot" class="wb-btn copilot" title="Send current whiteboard page to AI Study Copilot">Copilot Tab</button>
       </div>
     </header>
 
-    <main class="wb-stage" id="wb-stage">
-      <canvas id="wb-canvas"></canvas>
-      <div class="wb-paste-hint">Draw, clear, undo, switch themes &amp; pages from iPad • Press <strong>Cmd+V</strong> here to paste screenshots or code</div>
-      <input type="file" id="wb-file-input" accept="image/*" hidden />
-    </main>
+    <div class="wb-body">
+      <main class="wb-stage" id="wb-stage">
+        <canvas id="wb-canvas"></canvas>
+        <div id="ai-select-box" class="ai-select-box" hidden></div>
+        <div id="ai-select-bar" class="ai-select-bar" hidden>
+          <button type="button" class="wb-btn primary" id="ai-sel-solve" title="Compute inline editable math right beside handwriting">= Solve</button>
+          <button type="button" class="wb-btn" id="ai-sel-beautify" title="Replace or place clean editable text right in-place (no card)">✨ Beautify</button>
+          <button type="button" class="wb-btn" id="ai-sel-suggest">💡 Suggest</button>
+          <button type="button" class="wb-btn" id="ai-sel-diagram">📘 Diagram</button>
+          <button type="button" class="wb-btn" id="ai-sel-cancel">✕</button>
+        </div>
+        <div id="inline-notes-toast" class="inline-notes-toast" hidden>
+          <span id="inline-toast-text">3 + 4 = 7</span>
+          <button type="button" class="inline-toast-btn primary" id="inline-toast-replace">Replace</button>
+          <button type="button" class="inline-toast-btn" id="inline-toast-restyle" title="Switch handwriting font & re-render">Font</button>
+          <button type="button" class="inline-toast-btn" id="inline-toast-undo">Undo</button>
+          <button type="button" class="inline-toast-btn" id="inline-toast-close">✕</button>
+        </div>
+        <div class="wb-paste-hint">Draw, clear, undo, switch themes &amp; pages from iPad • Press <strong>Cmd+V</strong> here to paste screenshots or code • Use <strong>✨ AI Select</strong> over handwriting</div>
+        <input type="file" id="wb-file-input" accept="image/*" hidden />
+      </main>
+
+      <aside class="agent-drawer" id="agent-drawer" hidden>
+        <div class="agent-head">
+          <div class="agent-head-left">
+            <div class="agent-title-row">
+              <h2>InkBridge Agent</h2>
+              <span class="agent-state-pill" id="agent-state-pill" data-state="idle">
+                <span class="agent-spinner" aria-hidden="true"></span>
+                <span id="agent-state-label">Idle</span>
+              </span>
+            </div>
+            <p id="agent-status">Ready</p>
+          </div>
+          <button class="wb-btn" id="agent-close-btn" title="Close Agent drawer">✕</button>
+        </div>
+
+        <div class="agent-scroll">
+          <div class="agent-crop-wrap" id="agent-crop-wrap" hidden>
+            <img id="agent-crop-img" alt="Selected handwriting crop" />
+            <button type="button" class="wb-btn" id="agent-clear-crop">Clear Selection</button>
+          </div>
+
+          <textarea
+            id="agent-prompt"
+            rows="3"
+            placeholder="Ask to compute math, explain a topic + diagram, suggest code/formula, or inspect the board..."
+          ></textarea>
+
+          <div class="agent-chips">
+            <button type="button" class="agent-chip" data-agent-chip="fib">Fib exp sum</button>
+            <button type="button" class="agent-chip" data-agent-chip="quad">Quadratic + Example</button>
+            <button type="button" class="agent-chip" data-agent-chip="bsearch">Binary Search Dry Run</button>
+            <button type="button" class="agent-chip" data-agent-chip="photo">Photosynthesis + Diagram</button>
+            <button type="button" class="agent-chip" data-agent-chip="code">Inspect Code Card</button>
+          </div>
+
+          <div class="agent-run-row">
+            <button type="button" class="wb-btn primary" id="agent-run-btn">Run Agent</button>
+            <button type="button" class="wb-btn danger" id="agent-stop-btn" hidden>Stop</button>
+            <select id="agent-model-select" class="agent-select" title="Gemini model"></select>
+          </div>
+
+          <div id="agent-suggestions" class="agent-suggestions" hidden></div>
+
+          <div id="agent-final" class="agent-final" hidden></div>
+
+          <div class="agent-trace-wrap">
+            <div class="agent-section-head">
+              <span>Reasoning &amp; Tool Trace</span>
+              <div class="agent-export-btns">
+                <button type="button" class="agent-mini-btn" id="agent-copy-md" disabled>Copy .md</button>
+                <button type="button" class="agent-mini-btn" id="agent-dl-md" disabled>.md</button>
+                <button type="button" class="agent-mini-btn" id="agent-dl-json" disabled>.json</button>
+              </div>
+            </div>
+            <div id="agent-trace" class="agent-trace"></div>
+          </div>
+
+          <details id="agent-settings-details" class="agent-settings">
+            <summary>Agent API Key (shared with Copilot)</summary>
+            <div class="agent-settings-body">
+              <input id="agent-api-key" type="password" placeholder="AIza..." autocomplete="off" />
+              <button type="button" class="wb-btn primary" id="agent-save-key-btn">Save Key</button>
+            </div>
+          </details>
+        </div>
+      </aside>
+    </div>
 
     <!-- Code Snippet Modal -->
     <div class="modal-backdrop" id="code-modal" hidden>
@@ -72,6 +171,37 @@
         <div class="modal-foot">
           <button id="code-cancel" class="wb-btn">Cancel</button>
           <button id="code-insert" class="wb-btn primary">Insert onto Board</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Editable Inline Text Modal -->
+    <div class="modal-backdrop" id="text-modal" hidden>
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>Edit Inline Text</h2>
+          <button class="wb-btn" id="text-close">✕</button>
+        </div>
+        <div class="modal-controls">
+          <label>
+            <span>Handwriting Font</span>
+            <select id="text-font-select">
+              <option value="neat">Neat Print</option>
+              <option value="cursive">Cursive</option>
+              <option value="marker">Marker Pen</option>
+              <option value="clean">Clean Sans</option>
+              <option value="math">Math Serif</option>
+            </select>
+          </label>
+          <label>
+            <span>Ink Color</span>
+            <input id="text-color-input" type="color" value="#0f172a" />
+          </label>
+        </div>
+        <textarea id="text-edit-input" rows="4" placeholder="Edit your text or math result..."></textarea>
+        <div class="modal-foot">
+          <button id="text-cancel" class="wb-btn">Cancel</button>
+          <button id="text-save" class="wb-btn primary">Save Text</button>
         </div>
       </div>
     </div>
