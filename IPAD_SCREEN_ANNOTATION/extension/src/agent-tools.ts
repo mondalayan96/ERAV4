@@ -404,12 +404,23 @@ export async function searchWikimediaDiagrams(
     });
   }
 
-  // Prefer SVG-origin (clean vector diagrams rasterized by Wikimedia) and landscape/square aspect ratios
+  // Prefer English, SVG-origin (clean vector diagrams rasterized by Wikimedia), and textbook aspect ratios
   candidates.sort((a, b) => {
     const score = (c: DiagramCandidate) => {
       let s = 0;
+      const lower = `${c.title} ${c.description}`.toLowerCase();
       if (c.mime === 'image/svg+xml') s += 3;
-      if (c.title.toLowerCase().includes('diagram') || c.title.toLowerCase().includes('overview')) s += 2;
+      if (lower.includes('diagram') || lower.includes('overview') || lower.includes('simple')) s += 2;
+      if (lower.includes('en.') || lower.includes('-en') || lower.includes('_en') || lower.includes('english')) {
+        s += 3;
+      }
+      // Penalize common non-English diagram filenames/terms (e.g. German "Calvin-Zyklus")
+      if (
+        /[-_.](de|fr|es|it|pt|ru|ja|zh|nl|pl|sv|tr|ar|hi)\./i.test(c.title) ||
+        /\b(zyklus|diagramm|abbildung|schéma|esquema|sauerstoff|wasser|c2\s+photosynthesis)\b/i.test(lower)
+      ) {
+        s -= 5;
+      }
       if (c.width > 0 && c.height > 0) {
         const ratio = c.width / c.height;
         if (ratio >= 0.8 && ratio <= 2.2) s += 1.5;

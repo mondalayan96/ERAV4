@@ -223,28 +223,42 @@ export async function runInkBridgeAgent(options: AgentLoopOptions): Promise<Agen
       });
 
       const turnStart = performance.now();
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': options.apiKey.trim(),
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: AGENT_SYSTEM_PROMPT }],
+      const timeoutController = new AbortController();
+      const timeoutId = globalThis.setTimeout(
+        () => timeoutController.abort(new Error(`Turn ${turn} timed out after 30s (Gemini API hung or free-tier queue stalled).`)),
+        30_000
+      );
+      const onParentAbort = () => timeoutController.abort(new DOMException('Aborted', 'AbortError'));
+      options.signal?.addEventListener('abort', onParentAbort, { once: true });
+
+      let res: Response;
+      try {
+        res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': options.apiKey.trim(),
           },
-          contents,
-          tools: [
-            {
-              functionDeclarations: AGENT_TOOL_DECLARATIONS,
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: AGENT_SYSTEM_PROMPT }],
             },
-          ],
-          generationConfig: {
-            temperature: 0.2,
-          },
-        }),
-        signal: options.signal,
-      });
+            contents,
+            tools: [
+              {
+                functionDeclarations: AGENT_TOOL_DECLARATIONS,
+              },
+            ],
+            generationConfig: {
+              temperature: 0.2,
+            },
+          }),
+          signal: timeoutController.signal,
+        });
+      } finally {
+        globalThis.clearTimeout(timeoutId);
+        options.signal?.removeEventListener('abort', onParentAbort);
+      }
 
       if (!res.ok) {
         let detail = `HTTP ${res.status}`;
