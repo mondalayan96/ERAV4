@@ -203,7 +203,13 @@
             <button class="btn btn-danger" id="btn-cp-agent-stop" hidden>Stop</button>
           </div>
 
-          <p class="muted-note" id="cp-agent-status" style="margin-top: 8px;">Ready.</p>
+          <div class="cp-agent-status-row">
+            <span class="agent-state-pill" id="cp-agent-pill" data-state="idle">
+              <span class="agent-spinner" aria-hidden="true"></span>
+              <span id="cp-agent-pill-label">Idle</span>
+            </span>
+            <p class="muted-note" id="cp-agent-status">Ready.</p>
+          </div>
 
           <div id="cp-agent-suggestions" class="cp-agent-suggestions" hidden></div>
         </section>

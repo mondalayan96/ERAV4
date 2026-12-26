@@ -60,6 +60,12 @@ export class WhiteboardAgentDrawer {
   private modelSelect = el<HTMLSelectElement>('agent-model-select');
   private apiKeyInput = el<HTMLInputElement>('agent-api-key');
   private statusEl = el('agent-status');
+  private statePillEl = el('agent-state-pill');
+  private stateLabelEl = el('agent-state-label');
+  private workingTimerId: number | null = null;
+  private workingStartedAt = 0;
+  private workingLabel = 'Thinking...';
+  private workingBannerEl: HTMLElement | null = null;
   private cropWrap = el('agent-crop-wrap');
   private cropImg = el<HTMLImageElement>('agent-crop-img');
   private suggestionsEl = el('agent-suggestions');
@@ -170,6 +176,67 @@ export class WhiteboardAgentDrawer {
     this.dlJsonBtn.disabled = !enabled;
   }
 
+  private setRunVisualState(
+    state: 'idle' | 'working' | 'done' | 'error',
+    label: string
+  ): void {
+    this.statePillEl.dataset.state = state;
+    this.stateLabelEl.textContent = label;
+    if (state !== 'working') {
+      this.stopWorkingIndicator();
+    }
+  }
+
+  private startWorkingIndicator(initialLabel: string): void {
+    this.stopWorkingIndicator();
+    this.workingStartedAt = Date.now();
+    this.workingLabel = initialLabel;
+    this.setRunVisualState('working', 'Working · 0.0s');
+
+    const banner = document.createElement('div');
+    banner.className = 'agent-working-banner';
+    const spinner = document.createElement('span');
+    spinner.className = 'agent-spinner';
+    const text = document.createElement('span');
+    text.textContent = initialLabel;
+    banner.append(spinner, text);
+    this.workingBannerEl = banner;
+    this.traceEl.appendChild(banner);
+    this.traceEl.scrollTop = this.traceEl.scrollHeight;
+
+    this.workingTimerId = window.setInterval(() => {
+      const elapsed = ((Date.now() - this.workingStartedAt) / 1000).toFixed(1);
+      this.stateLabelEl.textContent = `Working · ${elapsed}s`;
+      if (this.workingBannerEl) {
+        const span = this.workingBannerEl.lastElementChild;
+        if (span) span.textContent = `${this.workingLabel} (${elapsed}s)`;
+      }
+    }, 100);
+  }
+
+  private updateWorkingLabel(label: string): void {
+    this.workingLabel = label;
+    if (this.workingBannerEl) {
+      const elapsed = ((Date.now() - this.workingStartedAt) / 1000).toFixed(1);
+      const span = this.workingBannerEl.lastElementChild;
+      if (span) span.textContent = `${label} (${elapsed}s)`;
+      this.traceEl.appendChild(this.workingBannerEl);
+      this.traceEl.scrollTop = this.traceEl.scrollHeight;
+    }
+    this.statusEl.textContent = label;
+  }
+
+  private stopWorkingIndicator(): void {
+    if (this.workingTimerId !== null) {
+      window.clearInterval(this.workingTimerId);
+      this.workingTimerId = null;
+    }
+    if (this.workingBannerEl) {
+      this.workingBannerEl.remove();
+      this.workingBannerEl = null;
+    }
+  }
+
   private renderTraceStep(step: AgentStepLog): void {
     const item = document.createElement('div');
     item.className = `trace-step kind-${step.kind}`;
@@ -216,8 +283,20 @@ export class WhiteboardAgentDrawer {
       item.appendChild(body);
     }
 
-    this.traceEl.appendChild(item);
+    if (this.workingBannerEl && this.workingBannerEl.parentElement === this.traceEl) {
+      this.traceEl.insertBefore(item, this.workingBannerEl);
+    } else {
+      this.traceEl.appendChild(item);
+    }
     this.traceEl.scrollTop = this.traceEl.scrollHeight;
+
+    if (step.kind === 'query') {
+      this.updateWorkingLabel(`Turn ${step.step}: Waiting for ${this.modelSelect.value}...`);
+    } else if (step.kind === 'tool_call') {
+      this.updateWorkingLabel(`Turn ${step.step}: Running tool ${step.toolName}...`);
+    } else if (step.kind === 'tool_result') {
+      this.updateWorkingLabel(`Turn ${step.step}: Processing ${step.toolName} result...`);
+    }
   }
 
   private renderSuggestions(): void {
@@ -423,8 +502,10 @@ export class WhiteboardAgentDrawer {
     this.setExportButtonsEnabled(false);
 
     this.runBtn.disabled = true;
+    this.runBtn.textContent = '⏳ Working...';
     this.stopBtn.hidden = false;
     this.statusEl.textContent = `Running agent loop (${this.modelSelect.value})...`;
+    this.startWorkingIndicator(`Starting agent (${this.modelSelect.value})...`);
 
     const log = await runInkBridgeAgent({
       apiKey: key,
@@ -449,13 +530,17 @@ export class WhiteboardAgentDrawer {
 
     this.activeAbort = null;
     this.runBtn.disabled = false;
+    this.runBtn.textContent = 'Run Agent';
     this.stopBtn.hidden = true;
     this.lastLog = log;
     this.setExportButtonsEnabled(true);
 
+    const secs = (log.totalLatencyMs / 1000).toFixed(1);
     if (log.error) {
+      this.setRunVisualState('error', `✕ Error · ${secs}s`);
       this.statusEl.textContent = `Stopped: ${log.error}`;
     } else {
+      this.setRunVisualState('done', `✓ Done · ${secs}s`);
       this.statusEl.textContent = `Done in ${log.totalTurns} turn(s) · ${log.toolsUsed.length} tool(s) · ${log.totalLatencyMs} ms · $0.00`;
       this.finalEl.textContent = log.finalAnswer;
       this.finalEl.hidden = false;

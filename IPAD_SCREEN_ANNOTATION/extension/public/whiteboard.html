@@ -47,8 +47,14 @@
 
       <aside class="agent-drawer" id="agent-drawer" hidden>
         <div class="agent-head">
-          <div>
-            <h2>InkBridge Agent</h2>
+          <div class="agent-head-left">
+            <div class="agent-title-row">
+              <h2>InkBridge Agent</h2>
+              <span class="agent-state-pill" id="agent-state-pill" data-state="idle">
+                <span class="agent-spinner" aria-hidden="true"></span>
+                <span id="agent-state-label">Idle</span>
+              </span>
+            </div>
             <p id="agent-status">Ready</p>
           </div>
           <button class="wb-btn" id="agent-close-btn" title="Close Agent drawer">✕</button>

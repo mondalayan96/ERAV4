@@ -44,6 +44,12 @@ export class CopilotAgentPanel {
   private runBtn = el<HTMLButtonElement>('btn-cp-agent-run');
   private stopBtn = el<HTMLButtonElement>('btn-cp-agent-stop');
   private statusEl = el('cp-agent-status');
+  private pillEl = el('cp-agent-pill');
+  private pillLabelEl = el('cp-agent-pill-label');
+  private workingTimerId: number | null = null;
+  private workingStartedAt = 0;
+  private workingLabel = 'Thinking...';
+  private workingBannerEl: HTMLElement | null = null;
   private suggestionsEl = el('cp-agent-suggestions');
   private finalEl = el('cp-agent-final');
   private traceEl = el('cp-agent-trace');
@@ -73,6 +79,60 @@ export class CopilotAgentPanel {
       return snap;
     } catch {
       return null;
+    }
+  }
+
+  private setVisualState(state: 'idle' | 'working' | 'done' | 'error', label: string): void {
+    this.pillEl.dataset.state = state;
+    this.pillLabelEl.textContent = label;
+    if (state !== 'working') this.stopWorkingBanner();
+  }
+
+  private startWorkingBanner(initialLabel: string): void {
+    this.stopWorkingBanner();
+    this.workingStartedAt = Date.now();
+    this.workingLabel = initialLabel;
+    this.setVisualState('working', 'Working · 0.0s');
+
+    const banner = document.createElement('div');
+    banner.className = 'cp-working-banner';
+    const spinner = document.createElement('span');
+    spinner.className = 'agent-spinner';
+    const text = document.createElement('span');
+    text.textContent = initialLabel;
+    banner.append(spinner, text);
+    this.workingBannerEl = banner;
+    this.traceEl.appendChild(banner);
+    this.traceEl.scrollTop = this.traceEl.scrollHeight;
+
+    this.workingTimerId = window.setInterval(() => {
+      const elapsed = ((Date.now() - this.workingStartedAt) / 1000).toFixed(1);
+      this.pillLabelEl.textContent = `Working · ${elapsed}s`;
+      if (this.workingBannerEl?.lastElementChild) {
+        this.workingBannerEl.lastElementChild.textContent = `${this.workingLabel} (${elapsed}s)`;
+      }
+    }, 100);
+  }
+
+  private updateWorkingBanner(label: string): void {
+    this.workingLabel = label;
+    if (this.workingBannerEl?.lastElementChild) {
+      const elapsed = ((Date.now() - this.workingStartedAt) / 1000).toFixed(1);
+      this.workingBannerEl.lastElementChild.textContent = `${label} (${elapsed}s)`;
+      this.traceEl.appendChild(this.workingBannerEl);
+      this.traceEl.scrollTop = this.traceEl.scrollHeight;
+    }
+    this.statusEl.textContent = label;
+  }
+
+  private stopWorkingBanner(): void {
+    if (this.workingTimerId !== null) {
+      window.clearInterval(this.workingTimerId);
+      this.workingTimerId = null;
+    }
+    if (this.workingBannerEl) {
+      this.workingBannerEl.remove();
+      this.workingBannerEl = null;
     }
   }
 
@@ -118,8 +178,20 @@ export class CopilotAgentPanel {
       item.appendChild(body);
     }
 
-    this.traceEl.appendChild(item);
+    if (this.workingBannerEl && this.workingBannerEl.parentElement === this.traceEl) {
+      this.traceEl.insertBefore(item, this.workingBannerEl);
+    } else {
+      this.traceEl.appendChild(item);
+    }
     this.traceEl.scrollTop = this.traceEl.scrollHeight;
+
+    if (step.kind === 'query') {
+      this.updateWorkingBanner(`Turn ${step.step}: Waiting for ${this.host.getActiveModel()}...`);
+    } else if (step.kind === 'tool_call') {
+      this.updateWorkingBanner(`Turn ${step.step}: Running tool ${step.toolName}...`);
+    } else if (step.kind === 'tool_result') {
+      this.updateWorkingBanner(`Turn ${step.step}: Processing ${step.toolName} result...`);
+    }
   }
 
   private async pushCardToWhiteboard(card: PendingCardSuggestion): Promise<void> {
@@ -353,9 +425,11 @@ export class CopilotAgentPanel {
 
     this.aiImproveBtn.disabled = true;
     this.runBtn.disabled = true;
+    this.runBtn.textContent = '⏳ Working...';
     this.stopBtn.hidden = false;
     const model = this.host.getActiveModel();
     this.statusEl.textContent = `Running Agent (${model})...`;
+    this.startWorkingBanner(`Starting Agent (${model})...`);
 
     const log = await runInkBridgeAgent({
       apiKey,
@@ -381,13 +455,17 @@ export class CopilotAgentPanel {
     this.activeAbort = null;
     this.aiImproveBtn.disabled = false;
     this.runBtn.disabled = false;
+    this.runBtn.textContent = 'Run Prompt';
     this.stopBtn.hidden = true;
     this.lastLog = log;
     this.setExportsEnabled(true);
 
+    const secs = (log.totalLatencyMs / 1000).toFixed(1);
     if (log.error) {
+      this.setVisualState('error', `✕ Error · ${secs}s`);
       this.statusEl.textContent = `Stopped: ${log.error}`;
     } else {
+      this.setVisualState('done', `✓ Done · ${secs}s`);
       this.statusEl.textContent = `Complete · ${log.totalTurns} turn(s) · ${log.toolsUsed.length} tool(s) · ${log.totalLatencyMs} ms · $0.00`;
       this.finalEl.textContent = log.finalAnswer;
       this.finalEl.hidden = false;
