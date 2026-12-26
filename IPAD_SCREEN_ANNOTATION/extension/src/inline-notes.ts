@@ -185,29 +185,43 @@ export async function recognizeAndSolveInlineInk(
     '{ "kind": "math" | "text" | "drawing" | "ignore", "rawText": "string", "cleanText": "string", "mathExpr": "string | null", "hasTrailingEquals": boolean, "confidence": "low" | "medium" | "high" }',
   ].join('\n');
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey.trim(),
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { inlineData: { mimeType: img.mimeType, data: img.data } },
-            { text: prompt },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0,
-        responseMimeType: 'application/json',
+  const timeoutCtrl = new AbortController();
+  const timeoutId = globalThis.setTimeout(
+    () => timeoutCtrl.abort(new Error('Inline recognition timed out after 20s.')),
+    20_000
+  );
+  const onParentAbort = () => timeoutCtrl.abort(new DOMException('Aborted', 'AbortError'));
+  signal?.addEventListener('abort', onParentAbort, { once: true });
+
+  let res: Response;
+  try {
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey.trim(),
       },
-    }),
-    signal,
-  });
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { inlineData: { mimeType: img.mimeType, data: img.data } },
+              { text: prompt },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: 'application/json',
+        },
+      }),
+      signal: timeoutCtrl.signal,
+    });
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onParentAbort);
+  }
 
   if (!res.ok) {
     throw new Error(`Inline recognition failed (HTTP ${res.status})`);

@@ -1254,6 +1254,20 @@ class WhiteboardPage {
     return item.id;
   }
 
+  private pushAuthoritativeSync(): void {
+    this.emitToIpad({
+      type: 'sync_state_response',
+      strokes: this.engine.getCommittedStrokesSnapshot(),
+      items: this.engine.getAllItemsSnapshot(),
+      pages: this.engine.getPages(),
+      activePageId: this.engine.getActivePageId(),
+      boardTheme: this.engine.getBoardTheme(),
+      gridPattern: this.engine.getGridPattern(),
+      inkConfig: this.engine.getInkConfig(),
+      locked: this.engine.isLocked(),
+    });
+  }
+
   private applyInlineResult(
     result: InlineRecognitionResult,
     bounds: NormalizedBounds,
@@ -1263,6 +1277,7 @@ class WhiteboardPage {
     if (result.kind === 'math' && result.replaceText) {
       this.eraseStrokesInBounds(bounds);
       const id = this.placeInlineInkItem(result.replaceText, color, bounds, 'replace');
+      this.pushAuthoritativeSync();
       this.lastInlineRun = {
         itemId: id,
         bounds,
@@ -1277,6 +1292,7 @@ class WhiteboardPage {
     if (result.kind === 'text' && result.replaceText) {
       this.eraseStrokesInBounds(bounds);
       const id = this.placeInlineInkItem(result.replaceText, color, bounds, 'replace');
+      this.pushAuthoritativeSync();
       this.lastInlineRun = {
         itemId: id,
         bounds,
@@ -1286,6 +1302,11 @@ class WhiteboardPage {
       };
       const fontLabel = getInlineFontOption(this.inlineFontStyle).label;
       this.showInlineToast(`"${result.replaceText.slice(0, 28)}" (${fontLabel})`, true);
+      return;
+    }
+
+    if (result.kind === 'drawing' || result.kind === 'ignore') {
+      this.showInlineToast('Could not read a math expression or text there.', false);
       return;
     }
 
@@ -1304,6 +1325,7 @@ class WhiteboardPage {
     this.eraseStrokesInBounds(prev.bounds);
 
     const nextId = this.placeInlineInkItem(text, prev.color, prev.bounds, 'replace');
+    this.pushAuthoritativeSync();
     this.lastInlineRun = { ...prev, itemId: nextId, mode: 'replace' };
     this.showInlineToast(`Replaced with "${text.slice(0, 28)}"`, true);
   }
@@ -1361,12 +1383,11 @@ class WhiteboardPage {
     if (prev.mode === 'replace') {
       // Undo both the removed item snapshot and the stroke erase snapshot
       this.engine.undo();
-      this.emitToIpad({ type: 'undo' });
       this.engine.undo();
-      this.emitToIpad({ type: 'undo' });
     }
     this.lastInlineRun = null;
     this.markDirty();
+    this.pushAuthoritativeSync();
     this.hideInlineToast();
   }
 
@@ -1491,6 +1512,9 @@ class WhiteboardPage {
     this.updateSelectionUi();
     this.markDirty();
     this.emitToIpad({ type: 'item_add', item });
+    if (replaceBounds) {
+      this.pushAuthoritativeSync();
+    }
   }
 
   private handleAgentAcceptDiagram(
