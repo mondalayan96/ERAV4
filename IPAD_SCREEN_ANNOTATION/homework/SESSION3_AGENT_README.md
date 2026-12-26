@@ -68,6 +68,7 @@ Implemented in [`../extension/src/agent-loop.ts`](../extension/src/agent-loop.ts
 | Run | Model | Turns | Latency | Tokens | Tools Used | Log File |
 | --- | --- | ---: | ---: | ---: | --- | --- |
 | **Photosynthesis + Diagram (`agent_my4iroou`)** | `gemini-3-flash-preview` | 2 | `7228 ms` | `7242` | `recognize_handwriting`, `fetch_wikipedia_summary`, `search_web_diagram`, `propose_whiteboard_card` | [`agent-logs/photosynthesis-agent_my4iroou.md`](./agent-logs/photosynthesis-agent_my4iroou.md) |
+| **Handwritten Multi-Var Math + Worked Example (`agent_my4k77vu`)** | `gemini-3.1-flash-lite` | 3 | `12460 ms` | `10141` | `recognize_handwriting`, `evaluate_math` (`-99999972`), `propose_worked_example` | [`agent-logs/multivar-math-agent_my4k77vu.md`](./agent-logs/multivar-math-agent_my4k77vu.md) |
 
 ---
 
