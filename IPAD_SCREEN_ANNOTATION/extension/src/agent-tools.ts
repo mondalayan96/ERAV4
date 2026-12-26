@@ -1,5 +1,6 @@
 import { CodeLanguage } from '@inkbridge/shared';
 import { evaluateMathExpression } from './agent-math';
+import { PendingWorkedExample, WorkedExampleStep } from './agent-worked-example';
 
 export interface WhiteboardContextSnapshot {
   available: boolean;
@@ -56,6 +57,7 @@ export interface AgentToolContext {
   getWhiteboardContext: () => Promise<WhiteboardContextSnapshot | null>;
   onCardProposed: (card: PendingCardSuggestion) => void;
   onDiagramProposed: (diagram: PendingDiagramSuggestion) => void;
+  onWorkedExampleProposed?: (example: PendingWorkedExample) => void;
   signal?: AbortSignal;
 }
 
@@ -196,6 +198,72 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
         },
       },
       required: ['title', 'category', 'language', 'content'],
+    },
+  },
+  {
+    name: 'propose_worked_example',
+    description:
+      'Creates a rich, textbook-style rendered Worked Example card (Math step-by-step derivation OR Code dry-run trace) shown visually in the UI and insertable as a crisp PNG onto the Whiteboard (syncs live to iPad). ALWAYS call this when explaining a math formula, theorem, or code/algorithm with an example or dry run.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        kind: {
+          type: 'STRING',
+          enum: ['math', 'code'],
+          description: '"math" for equations/derivations, "code" for code dry-run traces.',
+        },
+        title: {
+          type: 'STRING',
+          description: 'Clear title, e.g. "Quadratic Formula — Worked Example" or "Binary Search Dry Run".',
+        },
+        conceptSummary: {
+          type: 'STRING',
+          description: 'Short 1-2 sentence explanation of how the formula or code works.',
+        },
+        formulaOrCode: {
+          type: 'STRING',
+          description: 'The main formula or concise formatted code snippet being explained.',
+        },
+        language: {
+          type: 'STRING',
+          enum: [
+            'typescript',
+            'javascript',
+            'python',
+            'cpp',
+            'java',
+            'sql',
+            'json',
+            'html',
+            'css',
+            'bash',
+            'text',
+          ],
+          description: 'Language label ("text" for math formulas).',
+        },
+        exampleInput: {
+          type: 'STRING',
+          description: 'Concrete sample input, e.g. "a=2, b=-5, c=2" or "arr=[1,3,5,7,9], target=7".',
+        },
+        steps: {
+          type: 'ARRAY',
+          description: 'Ordered walkthrough steps (2 to 8 items).',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              label: { type: 'STRING', description: 'Short label like "Step 1" or "Iter 2".' },
+              detail: { type: 'STRING', description: 'What happens in this step.' },
+              output: { type: 'STRING', description: 'Optional intermediate value or variable state.' },
+            },
+            required: ['label', 'detail'],
+          },
+        },
+        finalOutput: {
+          type: 'STRING',
+          description: 'Verified final answer or return value (verify numeric values via evaluate_math first!).',
+        },
+      },
+      required: ['kind', 'title', 'conceptSummary', 'formulaOrCode', 'exampleInput', 'steps', 'finalOutput'],
     },
   },
 ];
@@ -571,6 +639,87 @@ export async function executeAgentTool(
           title: card.title,
           category: card.category,
           message: `Staged "${card.title}" as a pending Whiteboard suggestion. The user can click Accept & Insert (or Keep Both / Replace Handwriting).`,
+        };
+      }
+
+      case 'propose_worked_example': {
+        const kind = rawArgs.kind === 'code' ? 'code' : rawArgs.kind === 'math' ? 'math' : null;
+        const title = typeof rawArgs.title === 'string' ? rawArgs.title.trim() : '';
+        const conceptSummary =
+          typeof rawArgs.conceptSummary === 'string' ? rawArgs.conceptSummary.trim() : '';
+        const formulaOrCode =
+          typeof rawArgs.formulaOrCode === 'string' ? rawArgs.formulaOrCode.trim() : '';
+        const exampleInput =
+          typeof rawArgs.exampleInput === 'string' ? rawArgs.exampleInput.trim() : '';
+        const finalOutput =
+          typeof rawArgs.finalOutput === 'string' ? rawArgs.finalOutput.trim() : '';
+        const rawLang = typeof rawArgs.language === 'string' ? rawArgs.language : 'text';
+        const rawSteps = Array.isArray(rawArgs.steps) ? rawArgs.steps : [];
+
+        if (!kind) {
+          return { ok: false, error: 'Parameter "kind" must be "math" or "code".' };
+        }
+        if (!title || !conceptSummary || !formulaOrCode || !exampleInput || !finalOutput) {
+          return {
+            ok: false,
+            error:
+              'Missing required string field(s). Provide non-empty title, conceptSummary, formulaOrCode, exampleInput, and finalOutput.',
+          };
+        }
+        if (rawSteps.length < 1) {
+          return {
+            ok: false,
+            error: 'Parameter "steps" must contain at least 1 { label, detail, output? } step.',
+          };
+        }
+
+        const steps: WorkedExampleStep[] = [];
+        for (let idx = 0; idx < rawSteps.length; idx++) {
+          const item = rawSteps[idx];
+          if (!item || typeof item !== 'object') continue;
+          const rec = item as Record<string, unknown>;
+          const label =
+            typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : `Step ${idx + 1}`;
+          const detail = typeof rec.detail === 'string' ? rec.detail.trim() : '';
+          if (!detail) continue;
+          const output =
+            typeof rec.output === 'string' && rec.output.trim() ? rec.output.trim() : undefined;
+          steps.push(output ? { label, detail, output } : { label, detail });
+        }
+
+        if (steps.length < 1) {
+          return {
+            ok: false,
+            error: 'Every entry in "steps" must have a non-empty "detail" string.',
+          };
+        }
+
+        const language = VALID_CARD_LANGUAGES.has(rawLang as Exclude<CodeLanguage, 'auto'>)
+          ? (rawLang as Exclude<CodeLanguage, 'auto'>)
+          : kind === 'math'
+            ? 'text'
+            : 'typescript';
+
+        const example: PendingWorkedExample = {
+          id: makeSuggestionId('wx'),
+          kind,
+          title,
+          conceptSummary,
+          formulaOrCode,
+          language,
+          exampleInput,
+          steps,
+          finalOutput,
+          status: 'pending',
+        };
+        ctx.onWorkedExampleProposed?.(example);
+        return {
+          ok: true,
+          stagedExampleId: example.id,
+          title: example.title,
+          kind: example.kind,
+          stepCount: example.steps.length,
+          message: `Rendered "${example.title}" (${example.steps.length} steps) visually in the UI. The user can click Accept & Add to Board to insert it onto the Whiteboard.`,
         };
       }
 

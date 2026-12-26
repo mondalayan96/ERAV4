@@ -20,7 +20,7 @@
 
 ---
 
-## 6 Custom Tools (Schemas + Helpful Error Messages)
+## 7 Custom Tools (Schemas + Helpful Error Messages)
 
 Implemented in [`../extension/src/agent-tools.ts`](../extension/src/agent-tools.ts) and [`../extension/src/agent-math.ts`](../extension/src/agent-math.ts):
 
@@ -32,6 +32,7 @@ Implemented in [`../extension/src/agent-tools.ts`](../extension/src/agent-tools.
 | `search_web_diagram` | Live **Wikimedia Commons** diagram search (real educational diagrams, no AI-generated SVG) with auto-trim white border crop & 4 candidate picker | `"No clean diagrams found on Wikimedia Commons for '...'. Try a simpler keyword."` |
 | `recognize_handwriting` | Gemini Vision transcription of cropped Whiteboard handwriting into structured `text` / `math` / `code` / `topic` | `"No handwritten image crop is attached. Use AI Select to drag a box around strokes first."` |
 | `propose_whiteboard_card` | Human-in-the-loop proposal for a formatted code, formula, definition, or study note card (nothing mutates the board until you click **Accept**) | Rejects empty `title`/`content` or `content > 2000` chars with exact reason |
+| `propose_worked_example` | Stages a **rich visual Worked Example card** (Math derivation OR Code dry-run trace with input, ordered steps, intermediate values, and final output) rendered in the UI and exportable as a crisp PNG directly onto the Whiteboard + iPad | Rejects invalid `kind`, missing required fields, or empty `steps[]` |
 
 ---
 
@@ -43,7 +44,9 @@ Implemented in [`../extension/src/agent-tools.ts`](../extension/src/agent-tools.
 | **2. Topic Definition + Real Web Diagram:** *"Explain photosynthesis simply and find a clear educational diagram from the web to add to the whiteboard."* | `fetch_wikipedia_summary` → `search_web_diagram` → `propose_whiteboard_card` |
 | **3. Handwriting Beautify / Formula Suggest:** Drag `✨ AI Select` over messy handwriting → click **Beautify** or **Suggest**. | `recognize_handwriting` → (`evaluate_math` if numeric) → `propose_whiteboard_card` |
 | **4. Inspect Live Whiteboard Code Card:** *"Inspect my live whiteboard code card for bugs and propose a clean fix."* | `get_whiteboard_context` → `propose_whiteboard_card` |
-| **5. Full AI Improve (Copilot Tab):** Click **✨ AI Improve Live Whiteboard**. | `get_whiteboard_context` + `recognize_handwriting` + `evaluate_math` + `fetch_wikipedia_summary` + `search_web_diagram` + `propose_whiteboard_card` |
+| **5. Full AI Improve (Copilot Tab):** Click **✨ AI Improve Live Whiteboard**. | `get_whiteboard_context` + `recognize_handwriting` + `evaluate_math` + `fetch_wikipedia_summary` + `search_web_diagram` + `propose_whiteboard_card` + `propose_worked_example` |
+| **6. Math Worked Example:** *"Explain the quadratic formula with an example for `2x^2 - 5x + 2 = 0`."* | `evaluate_math` → `propose_worked_example` (renders step-by-step PNG card!) |
+| **7. Code Dry Run:** *"Explain binary search in TypeScript with an example on `[2,5,8,12,16,23]`, target `12`."* | `propose_worked_example` (renders iteration trace + final result card!) |
 
 ---
 

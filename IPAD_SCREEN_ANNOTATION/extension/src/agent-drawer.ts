@@ -5,6 +5,11 @@ import {
   WhiteboardContextSnapshot,
   fetchAndCropDiagramDataUrl,
 } from './agent-tools';
+import {
+  PendingWorkedExample,
+  buildWorkedExampleCardDom,
+  renderWorkedExampleToPngDataUrl,
+} from './agent-worked-example';
 import { COPILOT_SETTINGS_KEY, CopilotSettings, DEFAULT_COPILOT_SETTINGS } from './copilot-gemini';
 
 export interface SelectionCropPayload {
@@ -52,6 +57,7 @@ export class WhiteboardAgentDrawer {
   private lastLog: AgentRunLog | null = null;
   private pendingCards: PendingCardSuggestion[] = [];
   private pendingDiagrams: PendingDiagramSuggestion[] = [];
+  private pendingExamples: PendingWorkedExample[] = [];
 
   private drawer = el('agent-drawer');
   private promptInput = el<HTMLTextAreaElement>('agent-prompt');
@@ -301,11 +307,38 @@ export class WhiteboardAgentDrawer {
 
   private renderSuggestions(): void {
     this.suggestionsEl.replaceChildren();
-    if (this.pendingCards.length === 0 && this.pendingDiagrams.length === 0) {
+    if (
+      this.pendingCards.length === 0 &&
+      this.pendingDiagrams.length === 0 &&
+      this.pendingExamples.length === 0
+    ) {
       this.suggestionsEl.hidden = true;
       return;
     }
     this.suggestionsEl.hidden = false;
+
+    for (const ex of this.pendingExamples) {
+      const node = buildWorkedExampleCardDom(ex, {
+        acceptLabel: 'Accept & Add to Board',
+        onAccept: () => {
+          const rendered = renderWorkedExampleToPngDataUrl(ex);
+          this.callbacks.acceptDiagram(
+            rendered.dataUrl,
+            rendered.width,
+            rendered.height,
+            ex.title,
+            this.currentCrop?.bounds ?? null
+          );
+          ex.status = 'accepted';
+          this.renderSuggestions();
+        },
+        onDismiss: () => {
+          ex.status = 'dismissed';
+          this.renderSuggestions();
+        },
+      });
+      this.suggestionsEl.appendChild(node);
+    }
 
     for (const card of this.pendingCards) {
       const box = document.createElement('div');
@@ -494,6 +527,7 @@ export class WhiteboardAgentDrawer {
 
     this.pendingCards = [];
     this.pendingDiagrams = [];
+    this.pendingExamples = [];
     this.lastLog = null;
     this.traceEl.replaceChildren();
     this.finalEl.hidden = true;
@@ -523,6 +557,10 @@ export class WhiteboardAgentDrawer {
       },
       onDiagramProposed: (diag) => {
         this.pendingDiagrams.push(diag);
+        this.renderSuggestions();
+      },
+      onWorkedExampleProposed: (ex) => {
+        this.pendingExamples.push(ex);
         this.renderSuggestions();
       },
       signal: controller.signal,
@@ -585,7 +623,10 @@ export class WhiteboardAgentDrawer {
             'Inspect my live whiteboard using get_whiteboard_context. Check any code cards for bugs or improvements and propose a clean corrected code card.';
         } else if (preset === 'bsearch') {
           this.promptInput.value =
-            'Suggest a clean TypeScript binary search implementation and time/space complexity summary as a code card for the whiteboard.';
+            'Explain binary search in TypeScript with a step-by-step worked dry-run example on arr = [2, 5, 8, 12, 16, 23], target = 12 using propose_worked_example.';
+        } else if (preset === 'quad') {
+          this.promptInput.value =
+            'Explain the quadratic formula with a worked example for 2x^2 - 5x + 2 = 0. Verify every number using evaluate_math and render the walkthrough using propose_worked_example.';
         }
         this.promptInput.focus();
       });

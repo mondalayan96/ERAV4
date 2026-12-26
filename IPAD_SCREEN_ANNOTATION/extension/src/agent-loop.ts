@@ -5,6 +5,7 @@ import {
   PendingDiagramSuggestion,
   executeAgentTool,
 } from './agent-tools';
+import { PendingWorkedExample } from './agent-worked-example';
 
 export interface AgentStepLog {
   step: number;
@@ -28,6 +29,7 @@ export interface AgentRunLog {
   toolsUsed: string[];
   pendingCards: PendingCardSuggestion[];
   pendingDiagrams: PendingDiagramSuggestion[];
+  pendingExamples: PendingWorkedExample[];
   finalAnswer: string;
   totalTurns: number;
   totalLatencyMs: number;
@@ -85,8 +87,9 @@ const AGENT_SYSTEM_PROMPT = [
   '3. When an image crop of handwriting is attached or the user says "beautify", "read my handwriting", or "suggest from my selection", call recognize_handwriting first.',
   '4. When explaining a real-world concept or science topic (like photosynthesis, mitosis, TCP handshake, binary search), call fetch_wikipedia_summary for a verified definition AND call search_web_diagram if a visual diagram helps students understand.',
   '5. Whenever you produce a cleaned handwriting card, formula card, code snippet, or study definition card meant for the whiteboard, call propose_whiteboard_card so the user can review and click Accept.',
-  '6. If a tool returns ok: false with an error message, read the error carefully and adjust your next call to recover.',
-  '7. In your final response, be concise, cite every exact tool result you used (numbers, Wikipedia link, staged cards/diagrams), and clearly tell the user they can click Accept on any staged suggestion to place it on the Whiteboard.',
+  '6. Whenever the user asks to explain a math formula, theorem, or code/algorithm WITH an example or dry run (e.g., "explain quadratic formula with an example", "explain this code with an example"), verify every numeric step with evaluate_math and ALWAYS call propose_worked_example so the step-by-step walkthrough renders visually in the UI and can be added to the Whiteboard.',
+  '7. If a tool returns ok: false with an error message, read the error carefully and adjust your next call to recover.',
+  '8. In your final response, be concise, cite every exact tool result you used (numbers, Wikipedia link, staged cards/diagrams/worked examples), and clearly tell the user they can click Accept on any staged suggestion to place it on the Whiteboard.',
 ].join('\n');
 
 function splitDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
@@ -101,10 +104,14 @@ export interface AgentLoopOptions {
   userPrompt: string;
   handwritingCropDataUrl?: string | null;
   maxSteps?: number;
-  toolContext: Omit<AgentToolContext, 'apiKey' | 'model' | 'onCardProposed' | 'onDiagramProposed'>;
+  toolContext: Omit<
+    AgentToolContext,
+    'apiKey' | 'model' | 'onCardProposed' | 'onDiagramProposed' | 'onWorkedExampleProposed'
+  >;
   onStep?: (step: AgentStepLog) => void;
   onCardProposed?: (card: PendingCardSuggestion) => void;
   onDiagramProposed?: (diagram: PendingDiagramSuggestion) => void;
+  onWorkedExampleProposed?: (example: PendingWorkedExample) => void;
   signal?: AbortSignal;
 }
 
@@ -120,6 +127,7 @@ export async function runInkBridgeAgent(options: AgentLoopOptions): Promise<Agen
   const toolsUsed = new Set<string>();
   const pendingCards: PendingCardSuggestion[] = [];
   const pendingDiagrams: PendingDiagramSuggestion[] = [];
+  const pendingExamples: PendingWorkedExample[] = [];
 
   const pushStep = (step: AgentStepLog) => {
     steps.push(step);
@@ -145,6 +153,7 @@ export async function runInkBridgeAgent(options: AgentLoopOptions): Promise<Agen
       toolsUsed: [],
       pendingCards: [],
       pendingDiagrams: [],
+      pendingExamples: [],
       finalAnswer: '',
       totalTurns: 0,
       totalLatencyMs: Math.round(performance.now() - t0),
@@ -180,6 +189,10 @@ export async function runInkBridgeAgent(options: AgentLoopOptions): Promise<Agen
     onDiagramProposed: (diagram) => {
       pendingDiagrams.push(diagram);
       options.onDiagramProposed?.(diagram);
+    },
+    onWorkedExampleProposed: (example) => {
+      pendingExamples.push(example);
+      options.onWorkedExampleProposed?.(example);
     },
   };
 
@@ -347,6 +360,7 @@ export async function runInkBridgeAgent(options: AgentLoopOptions): Promise<Agen
     toolsUsed: Array.from(toolsUsed),
     pendingCards,
     pendingDiagrams,
+    pendingExamples,
     finalAnswer,
     totalTurns,
     totalLatencyMs: Math.round(performance.now() - t0),
@@ -421,6 +435,27 @@ export function formatAgentLogMarkdown(log: AgentRunLog): string {
         `- **${d.title}** (query: \`${d.query}\`, status: \`${d.status}\`)`,
         `  - Caption: ${d.caption}`,
         `  - Source: ${chosen?.pageUrl ?? '—'}`,
+        ''
+      );
+    }
+  }
+
+  if (log.pendingExamples.length > 0) {
+    lines.push('## Rendered Worked Examples', '');
+    for (const ex of log.pendingExamples) {
+      const f = fenceFor(ex.formulaOrCode);
+      lines.push(
+        `### ${ex.title} (\`${ex.kind}\`, status: \`${ex.status}\`)`,
+        '',
+        ex.conceptSummary,
+        '',
+        `${f}${ex.language}`,
+        ex.formulaOrCode,
+        f,
+        '',
+        `- **Input:** \`${ex.exampleInput}\``,
+        ...ex.steps.map((s) => `- **${s.label}:** ${s.detail}${s.output ? ` → \`${s.output}\`` : ''}`),
+        `- **Final Result:** \`${ex.finalOutput}\``,
         ''
       );
     }

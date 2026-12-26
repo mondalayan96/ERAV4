@@ -6,6 +6,11 @@ import {
   WhiteboardContextSnapshot,
   fetchAndCropDiagramDataUrl,
 } from './agent-tools';
+import {
+  PendingWorkedExample,
+  buildWorkedExampleCardDom,
+  renderWorkedExampleToPngDataUrl,
+} from './agent-worked-example';
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -37,6 +42,7 @@ export class CopilotAgentPanel {
   private lastLog: AgentRunLog | null = null;
   private pendingCards: PendingCardSuggestion[] = [];
   private pendingDiagrams: PendingDiagramSuggestion[] = [];
+  private pendingExamples: PendingWorkedExample[] = [];
   private activePageId = 'page_1';
 
   private promptInput = el<HTMLTextAreaElement>('copilot-agent-prompt');
@@ -255,11 +261,32 @@ export class CopilotAgentPanel {
 
   private renderSuggestions(): void {
     this.suggestionsEl.replaceChildren();
-    if (this.pendingCards.length === 0 && this.pendingDiagrams.length === 0) {
+    if (
+      this.pendingCards.length === 0 &&
+      this.pendingDiagrams.length === 0 &&
+      this.pendingExamples.length === 0
+    ) {
       this.suggestionsEl.hidden = true;
       return;
     }
     this.suggestionsEl.hidden = false;
+
+    for (const ex of this.pendingExamples) {
+      const node = buildWorkedExampleCardDom(ex, {
+        acceptLabel: 'Render & Send to Whiteboard',
+        onAccept: async () => {
+          const rendered = renderWorkedExampleToPngDataUrl(ex);
+          await this.pushDiagramToWhiteboard(rendered.dataUrl, rendered.width, rendered.height);
+          ex.status = 'accepted';
+          this.renderSuggestions();
+        },
+        onDismiss: () => {
+          ex.status = 'dismissed';
+          this.renderSuggestions();
+        },
+      });
+      this.suggestionsEl.appendChild(node);
+    }
 
     for (const card of this.pendingCards) {
       const box = document.createElement('div');
@@ -416,6 +443,7 @@ export class CopilotAgentPanel {
 
     this.pendingCards = [];
     this.pendingDiagrams = [];
+    this.pendingExamples = [];
     this.lastLog = null;
     this.traceEl.replaceChildren();
     this.finalEl.hidden = true;
@@ -447,6 +475,10 @@ export class CopilotAgentPanel {
       },
       onDiagramProposed: (diag) => {
         this.pendingDiagrams.push(diag);
+        this.renderSuggestions();
+      },
+      onWorkedExampleProposed: (ex) => {
+        this.pendingExamples.push(ex);
         this.renderSuggestions();
       },
       signal: controller.signal,
@@ -505,7 +537,10 @@ export class CopilotAgentPanel {
             'Explain photosynthesis simply using fetch_wikipedia_summary, find a clear real educational diagram using search_web_diagram, and propose a concise Definition card for the whiteboard.';
         } else if (key === 'bsearch') {
           this.promptInput.value =
-            'Suggest a clean TypeScript binary search implementation and complexity summary as a code card for the whiteboard using propose_whiteboard_card.';
+            'Explain binary search in TypeScript with a step-by-step worked dry-run example on arr = [2, 5, 8, 12, 16, 23], target = 12 using propose_worked_example.';
+        } else if (key === 'quad') {
+          this.promptInput.value =
+            'Explain the quadratic formula with a worked example for 2x^2 - 5x + 2 = 0. Verify every calculation using evaluate_math and render it using propose_worked_example.';
         }
         this.promptInput.focus();
       });
