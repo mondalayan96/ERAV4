@@ -135,24 +135,42 @@ function expectArgs(name: string, args: number[], min: number, max = min): void 
   }
 }
 
-export function evaluateMathExpression(rawExpression: string): MathEvalResult {
-  const expression = rawExpression.trim();
-  if (!expression) {
-    throw new Error(
-      'Expression is empty. Provide a math expression like "sqrt(144) + 5^2" or "fib_exp_sum(6)".'
-    );
+function splitStatements(raw: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    if (depth === 0 && (ch === ';' || ch === ',' || ch === '\n')) {
+      const trimmed = current.trim();
+      if (trimmed) parts.push(trimmed);
+      current = '';
+      continue;
+    }
+    current += ch;
   }
-  if (expression.length > 400) {
-    throw new Error('Expression is too long (max 400 characters).');
-  }
+  const tail = current.trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
 
+function formatNum(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(6).replace(/\.?0+$/, '');
+}
+
+function evalSingleExpression(
+  expression: string,
+  vars: Map<string, number>,
+  steps: string[]
+): number {
   const tokens = tokenize(expression);
   if (tokens.length === 0) {
     throw new Error('No math tokens found in expression.');
   }
 
   let pos = 0;
-  const steps: string[] = [];
 
   const peek = (): Token | undefined => tokens[pos];
   const consume = (): Token => tokens[pos++];
@@ -357,10 +375,11 @@ export function evaluateMathExpression(rawExpression: string): MathEvalResult {
         consume();
         return callFunction(t.value, args);
       }
+      if (vars.has(t.value)) return vars.get(t.value)!;
       if (t.value === 'pi') return Math.PI;
       if (t.value === 'e') return Math.E;
       throw new Error(
-        `Unknown identifier "${t.value}". Available constants: pi, e. Functions require parentheses like "exp(2)" or "fib(5)".`
+        `Unknown identifier "${t.value}". Available constants: pi, e. Functions require parentheses like "exp(2)" or "fib(5)". Or define variables first like "x = 27, y = 25, z = x - y".`
       );
     }
     throw new Error(`Unexpected token "${t.type}" in expression. Check operator placement.`);
@@ -373,12 +392,54 @@ export function evaluateMathExpression(rawExpression: string): MathEvalResult {
   if (!Number.isFinite(value)) {
     throw new Error(`Expression "${expression}" overflowed or produced a non-finite result (${value}).`);
   }
+  return value;
+}
 
-  const rounded = Number.isInteger(value) ? String(value) : value.toFixed(6).replace(/\.?0+$/, '');
+export function evaluateMathExpression(rawExpression: string): MathEvalResult {
+  const expression = rawExpression.trim();
+  if (!expression) {
+    throw new Error(
+      'Expression is empty. Provide a math expression like "sqrt(144) + 5^2", "fib_exp_sum(6)", or "x = 27, y = 25, z = x - y".'
+    );
+  }
+  if (expression.length > 600) {
+    throw new Error('Expression is too long (max 600 characters).');
+  }
+
+  const statements = splitStatements(expression);
+  const vars = new Map<string, number>();
+  const steps: string[] = [];
+  let lastValue = NaN;
+
+  // Allow chaining a single statement without comma separators? Handled by splitStatements on `,`, `;`, `\n`.
+  for (const stmt of statements) {
+    const assignMatch = /^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/.exec(stmt);
+    if (assignMatch) {
+      const name = assignMatch[1].toLowerCase();
+      if (name === 'pi' || name === 'e') {
+        throw new Error(`Cannot reassign built-in constant "${name}". Choose another variable name.`);
+      }
+      // Support trailing "=" inside assignment chain like "z = x - y ="
+      const rhs = assignMatch[2].replace(/=+$/, '').trim();
+      const val = evalSingleExpression(rhs, vars, steps);
+      vars.set(name, val);
+      steps.push(`${name} = ${formatNum(val)}`);
+      lastValue = val;
+    } else {
+      const cleaned = stmt.replace(/=+$/, '').trim();
+      if (!cleaned) continue;
+      lastValue = evalSingleExpression(cleaned, vars, steps);
+    }
+  }
+
+  if (!Number.isFinite(lastValue)) {
+    throw new Error(`Could not evaluate "${expression}" to a finite number.`);
+  }
+
   return {
     expression,
-    value,
-    rounded,
+    value: lastValue,
+    rounded: formatNum(lastValue),
     steps: steps.length > 0 ? steps : undefined,
   };
 }

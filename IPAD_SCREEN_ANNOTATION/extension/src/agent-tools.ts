@@ -94,7 +94,7 @@ export const AGENT_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
   {
     name: 'evaluate_math',
     description:
-      'Safely and deterministically evaluates mathematical expressions with zero hallucination. Supports +, -, *, /, ^, %, parentheses, constants (pi, e), sqrt, abs, exp, ln, log, log2, sin, cos, tan, floor, ceil, round, pow, sum, avg, min, max, fact, fib(n), fib_sum(n), and fib_exp_sum(n, startAtOne?). Example: "fib_exp_sum(6)" computes exp(0)+exp(1)+exp(1)+exp(2)+exp(3)+exp(5). Pass startAtOne=1 to start Fibonacci at 1,1,2,3,5,8.',
+      'Safely and deterministically evaluates mathematical expressions with zero hallucination. Supports +, -, *, /, ^, %, parentheses, constants (pi, e), sqrt, abs, exp, ln, log, log2, sin, cos, tan, floor, ceil, round, pow, sum, avg, min, max, fact, fib(n), fib_sum(n), fib_exp_sum(n, startAtOne?), AND multi-variable assignments separated by commas or semicolons like "x = 27, y = 25, z = x - y".',
     parameters: {
       type: 'OBJECT',
       properties: {

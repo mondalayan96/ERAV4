@@ -174,10 +174,10 @@ export async function recognizeAndSolveInlineInk(
   const prompt = [
     'You are reading a small cropped region of freehand ink written on a whiteboard.',
     mode === 'math'
-      ? 'Determine if it contains a calculable math expression (like "3+4", "3+4=", "12*8", "sqrt(144)", "2^5", "fib_exp_sum(6)"). If it is just a drawing, arrow, circle, or non-math text, return kind="drawing" or kind="ignore".'
+      ? 'Determine if it contains a calculable math expression — including multi-variable sequences like "x = 27, y = 25, z = x - y" or "x = 27, y = 25, z = x - y = 2" (preserve assignments separated by commas in mathExpr, e.g. "x = 27, y = 25, z = x - y"). If it is just a drawing, arrow, circle, or non-math text, return kind="drawing" or kind="ignore".'
       : mode === 'fix_text'
-        ? 'Transcribe the handwritten text/formula cleanly so it can replace messy ink in-place on the canvas. If it is also a math expression, fill mathExpr.'
-        : 'Classify as "math" if it is a calculable math expression, "text" if it is legible handwritten word(s)/phrase/note, or "drawing" if it is shapes/arrows/lines/doodles.',
+        ? 'Transcribe the handwritten text/formula cleanly so it can replace messy ink in-place on the canvas. If it also contains calculable math (including multi-variable assignments like "x = 27, y = 25, z = x - y"), put the comma-separated assignment chain in mathExpr.'
+        : 'Classify as "math" if it is a calculable math expression (including variable chains like "x = 27, y = 25, z = x - y"), "text" if it is legible handwritten word(s)/phrase/note, or "drawing" if it is shapes/arrows/lines/doodles.',
     'Convert multiplication symbols (x, ×, ·) to "*", division (÷) to "/", square root √x to "sqrt(x)", and exponents like 3² to "3^2" inside mathExpr.',
     'Do NOT compute the answer yourself — only extract mathExpr cleanly (our safe calculator computes it).',
     'Strip any trailing "=" sign from mathExpr, and set hasTrailingEquals=true if the user wrote "=".',
@@ -267,11 +267,25 @@ export async function recognizeAndSolveInlineInk(
   let replaceText: string | null = null;
 
   if (mathExpr) {
+    // Strip a trailing answer ONLY when the last statement already has 2+ "=" signs (e.g. "z = x - y = 2" or "3 + 4 = 7")
+    const stripTrailingVerified = (s: string) => {
+      const parts = s.split(/([;,\n])/);
+      const lastIdx = parts.length - 1;
+      const last = parts[lastIdx] ?? '';
+      if ((last.match(/=/g) ?? []).length >= 2) {
+        parts[lastIdx] = last.replace(/=\s*-?\d+(?:\.\d+)?\s*$/, '').trimEnd();
+        return parts.join('').trim();
+      }
+      return s.trim();
+    };
+    mathExpr = stripTrailingVerified(mathExpr);
     try {
       const ev = evaluateMathExpression(mathExpr);
       evaluatedValue = ev.rounded;
       kind = 'math';
-      const prettyExpr = (cleanText || rawText || mathExpr).replace(/=+$/, '').trim();
+      const prettyExpr = stripTrailingVerified(cleanText || rawText || mathExpr)
+        .replace(/=+$/, '')
+        .trim();
       appendText = hasTrailingEquals ? ev.rounded : `= ${ev.rounded}`;
       replaceText = `${prettyExpr} = ${ev.rounded}`;
     } catch {
