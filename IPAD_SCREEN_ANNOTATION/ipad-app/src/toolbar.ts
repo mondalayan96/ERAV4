@@ -81,7 +81,7 @@ export class FloatingToolbar {
   private pageIndex = 0;
   private pageCount = 1;
   private selectedItemId: string | null = null;
-  private selectedItemKind: 'image' | 'code' | null = null;
+  private selectedItemKind: 'image' | 'code' | 'text' | null = null;
   private activePopover: PopoverKind = null;
   private dockedTop = false;
   private collapsed = false;
@@ -115,7 +115,7 @@ export class FloatingToolbar {
     pageIndex?: number;
     pageCount?: number;
     selectedItemId?: string | null;
-    selectedItemKind?: 'image' | 'code' | null;
+    selectedItemKind?: 'image' | 'code' | 'text' | null;
     fullScreen?: boolean;
   }): void {
     if (params.toolState) this.toolState = { ...params.toolState };

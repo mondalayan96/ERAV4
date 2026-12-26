@@ -1,67 +1,19 @@
-import { SerializedStroke } from '@inkbridge/shared';
+import {
+  SerializedStroke,
+  TEXT_FONT_OPTIONS,
+  TextFontOption,
+  TextFontStyle,
+  getTextFontOption,
+} from '@inkbridge/shared';
 import { evaluateMathExpression } from './agent-math';
 
 export type NotesAutoMode = 'off' | 'math' | 'math_and_text';
 
-export type InlineFontStyle = 'neat' | 'cursive' | 'marker' | 'clean' | 'math';
-
-export interface InlineFontOption {
-  id: InlineFontStyle;
-  label: string;
-  fontFamily: string;
-  weight: string;
-  italic: boolean;
-  scaleFactor: number;
-}
-
-export const INLINE_FONT_OPTIONS: readonly InlineFontOption[] = [
-  {
-    id: 'neat',
-    label: 'Neat Print',
-    fontFamily: "'Noteworthy', 'Bradley Hand', 'Segoe Print', cursive",
-    weight: '700',
-    italic: false,
-    scaleFactor: 1.0,
-  },
-  {
-    id: 'cursive',
-    label: 'Cursive',
-    fontFamily: "'Snell Roundhand', 'Apple Chancery', 'Bradley Hand', 'Segoe Script', cursive",
-    weight: '600',
-    italic: true,
-    scaleFactor: 1.18,
-  },
-  {
-    id: 'marker',
-    label: 'Marker Pen',
-    fontFamily: "'Marker Felt', 'Chalkboard SE', 'Comic Sans MS', cursive",
-    weight: '600',
-    italic: false,
-    scaleFactor: 1.02,
-  },
-  {
-    id: 'clean',
-    label: 'Clean Sans',
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Rounded', 'Segoe UI', Roboto, sans-serif",
-    weight: '600',
-    italic: false,
-    scaleFactor: 0.94,
-  },
-  {
-    id: 'math',
-    label: 'Math Serif',
-    fontFamily: "'STIX Two Math', 'Cambria Math', 'Georgia', 'Times New Roman', serif",
-    weight: '600',
-    italic: true,
-    scaleFactor: 1.02,
-  },
-];
-
+export type InlineFontStyle = TextFontStyle;
+export type InlineFontOption = TextFontOption;
+export const INLINE_FONT_OPTIONS = TEXT_FONT_OPTIONS;
 export const INLINE_STYLE_STORAGE_KEY = 'inkbridge_inline_font_style_v1';
-
-export function getInlineFontOption(style: InlineFontStyle): InlineFontOption {
-  return INLINE_FONT_OPTIONS.find((f) => f.id === style) ?? INLINE_FONT_OPTIONS[0];
-}
+export { getTextFontOption as getInlineFontOption };
 
 export interface NormalizedBounds {
   x: number;
@@ -136,7 +88,7 @@ export function renderInlineInkPng(
   targetLineHeightPx: number,
   fontStyle: InlineFontStyle
 ): { dataUrl: string; width: number; height: number } {
-  const font = getInlineFontOption(fontStyle);
+  const font = getTextFontOption(fontStyle);
   const lines = text.split('\n');
   const clampedLinePx = Math.max(24, Math.min(96, Math.round(targetLineHeightPx)));
   const fontSize = Math.round(clampedLinePx * 0.78 * font.scaleFactor);

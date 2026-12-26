@@ -22,7 +22,8 @@
         <button id="wb-add-image" class="wb-btn" title="Insert image or press Cmd+V to paste screenshot">🖼️ Image</button>
         <button id="wb-add-code" class="wb-btn" title="Insert auto-formatted code card">&lt;/&gt; Code</button>
         <button id="wb-edit-code" class="wb-btn" hidden title="Edit selected code card">✏️ Edit Code</button>
-        <button id="wb-delete-item" class="wb-btn danger" hidden title="Delete selected image/code card">Delete Item</button>
+        <button id="wb-edit-text" class="wb-btn" hidden title="Edit selected inline text">✏️ Edit Text</button>
+        <button id="wb-delete-item" class="wb-btn danger" hidden title="Delete selected item">Delete Item</button>
         <button id="wb-export-png" class="wb-btn">Export PNG</button>
         <button id="wb-export-pdf" class="wb-btn primary">Export PDF (All Pages)</button>
         <select id="wb-notes-mode" class="wb-select" title="Auto Math Notes & Inline Handwriting Fix (triggers after 1.4s pause)">
@@ -48,9 +49,8 @@
         <canvas id="wb-canvas"></canvas>
         <div id="ai-select-box" class="ai-select-box" hidden></div>
         <div id="ai-select-bar" class="ai-select-bar" hidden>
-          <button type="button" class="wb-btn primary" id="ai-sel-solve" title="Compute inline math right beside handwriting">= Solve</button>
-          <button type="button" class="wb-btn" id="ai-sel-fix-ink" title="Replace or place clean handwriting directly in-place (no card)">🪄 Fix Ink</button>
-          <button type="button" class="wb-btn" id="ai-sel-beautify" title="Open full Agent card preview">Card</button>
+          <button type="button" class="wb-btn primary" id="ai-sel-solve" title="Compute inline editable math right beside handwriting">= Solve</button>
+          <button type="button" class="wb-btn" id="ai-sel-beautify" title="Replace or place clean editable text right in-place (no card)">✨ Beautify</button>
           <button type="button" class="wb-btn" id="ai-sel-suggest">💡 Suggest</button>
           <button type="button" class="wb-btn" id="ai-sel-diagram">📘 Diagram</button>
           <button type="button" class="wb-btn" id="ai-sel-cancel">✕</button>
@@ -171,6 +171,37 @@
         <div class="modal-foot">
           <button id="code-cancel" class="wb-btn">Cancel</button>
           <button id="code-insert" class="wb-btn primary">Insert onto Board</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Editable Inline Text Modal -->
+    <div class="modal-backdrop" id="text-modal" hidden>
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>Edit Inline Text</h2>
+          <button class="wb-btn" id="text-close">✕</button>
+        </div>
+        <div class="modal-controls">
+          <label>
+            <span>Handwriting Font</span>
+            <select id="text-font-select">
+              <option value="neat">Neat Print</option>
+              <option value="cursive">Cursive</option>
+              <option value="marker">Marker Pen</option>
+              <option value="clean">Clean Sans</option>
+              <option value="math">Math Serif</option>
+            </select>
+          </label>
+          <label>
+            <span>Ink Color</span>
+            <input id="text-color-input" type="color" value="#0f172a" />
+          </label>
+        </div>
+        <textarea id="text-edit-input" rows="4" placeholder="Edit your text or math result..."></textarea>
+        <div class="modal-foot">
+          <button id="text-cancel" class="wb-btn">Cancel</button>
+          <button id="text-save" class="wb-btn primary">Save Text</button>
         </div>
       </div>
     </div>

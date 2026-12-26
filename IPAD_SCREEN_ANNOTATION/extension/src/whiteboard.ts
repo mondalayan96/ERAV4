@@ -2,13 +2,16 @@ import {
   AnnotationMessage,
   BoardCodeItem,
   BoardImageItem,
+  BoardTextItem,
   CodeLanguage,
   ConnectionStatus,
   StrokeEngine,
+  TextFontStyle,
   TransportKind,
   ViewportRect,
   drawBoardBackground,
   formatCode,
+  getTextFontOption,
   looksLikeCode,
   renderStrokeEngine,
 } from '@inkbridge/shared';
@@ -34,7 +37,6 @@ import {
   computeStrokesClusterInfo,
   getInlineFontOption,
   recognizeAndSolveInlineInk,
-  renderInlineInkPng,
 } from './inline-notes';
 
 function makeId(prefix: string): string {
@@ -103,7 +105,14 @@ class WhiteboardPage {
   private pageLabelEl = document.getElementById('wb-page-label')!;
   private deleteItemBtn = document.getElementById('wb-delete-item') as HTMLButtonElement;
   private editCodeBtn = document.getElementById('wb-edit-code') as HTMLButtonElement;
+  private editTextBtn = document.getElementById('wb-edit-text') as HTMLButtonElement;
   private fileInput = document.getElementById('wb-file-input') as HTMLInputElement;
+
+  private textModal = document.getElementById('text-modal')!;
+  private textFontSelect = document.getElementById('text-font-select') as HTMLSelectElement;
+  private textColorInput = document.getElementById('text-color-input') as HTMLInputElement;
+  private textEditInput = document.getElementById('text-edit-input') as HTMLTextAreaElement;
+  private editingTextItemId: string | null = null;
 
   private codeModal = document.getElementById('code-modal')!;
   private codeModalTitle = document.getElementById('code-modal-title')!;
@@ -290,11 +299,8 @@ class WhiteboardPage {
     document.getElementById('ai-sel-solve')?.addEventListener('click', () => {
       void this.triggerInlineSelect('math');
     });
-    document.getElementById('ai-sel-fix-ink')?.addEventListener('click', () => {
-      void this.triggerInlineSelect('fix_text');
-    });
     document.getElementById('ai-sel-beautify')?.addEventListener('click', () => {
-      this.triggerAiSelection('beautify');
+      void this.triggerInlineSelect('fix_text');
     });
     document.getElementById('ai-sel-suggest')?.addEventListener('click', () => {
       this.triggerAiSelection('suggest');
@@ -367,6 +373,20 @@ class WhiteboardPage {
       this.openSelectedCodeForEdit();
     });
 
+    this.editTextBtn.addEventListener('click', () => {
+      this.openSelectedTextForEdit();
+    });
+
+    document.getElementById('text-close')?.addEventListener('click', () => {
+      this.closeTextModal();
+    });
+    document.getElementById('text-cancel')?.addEventListener('click', () => {
+      this.closeTextModal();
+    });
+    document.getElementById('text-save')?.addEventListener('click', () => {
+      this.saveTextModalChanges();
+    });
+
     document.getElementById('wb-add-code')?.addEventListener('click', () => {
       this.openCodeModal('');
     });
@@ -404,7 +424,9 @@ class WhiteboardPage {
         (e.key === 'Delete' || e.key === 'Backspace') &&
         this.selectedItemId &&
         this.codeModal.hidden &&
-        document.activeElement?.tagName !== 'TEXTAREA'
+        this.textModal.hidden &&
+        document.activeElement?.tagName !== 'TEXTAREA' &&
+        document.activeElement?.tagName !== 'INPUT'
       ) {
         e.preventDefault();
         this.deleteSelectedItem();
@@ -450,6 +472,71 @@ class WhiteboardPage {
     if (item?.kind === 'code') {
       this.openCodeModalForItem(item);
     }
+  }
+
+  private openTextModalForItem(item: BoardTextItem): void {
+    this.editingTextItemId = item.id;
+    this.textEditInput.value = item.text;
+    this.textFontSelect.value = item.fontStyle;
+    this.textColorInput.value = /^#[0-9a-fA-F]{6}$/.test(item.color) ? item.color : '#0f172a';
+    this.textModal.hidden = false;
+    this.textEditInput.focus();
+  }
+
+  private openSelectedTextForEdit(): void {
+    if (!this.selectedItemId) return;
+    const item = this.engine.getActiveItems().find((it) => it.id === this.selectedItemId);
+    if (item?.kind === 'text') {
+      this.openTextModalForItem(item);
+    }
+  }
+
+  private closeTextModal(): void {
+    this.editingTextItemId = null;
+    this.textModal.hidden = true;
+  }
+
+  private saveTextModalChanges(): void {
+    if (!this.editingTextItemId) return;
+    const item = this.engine
+      .getActiveItems()
+      .find((it) => it.id === this.editingTextItemId && it.kind === 'text') as
+      | BoardTextItem
+      | undefined;
+    if (!item) {
+      this.closeTextModal();
+      return;
+    }
+    const text = this.textEditInput.value.trim();
+    if (!text) return;
+    const fontStyle = this.textFontSelect.value as TextFontStyle;
+    const color = this.textColorInput.value || item.color;
+    const { width, height } = this.measureTextItemNormBounds(text, item.fontSizeRef, fontStyle);
+
+    if (
+      this.engine.editTextItem(
+        item.id,
+        text,
+        color,
+        fontStyle,
+        item.fontSizeRef,
+        width,
+        height
+      )
+    ) {
+      this.markDirty();
+      this.emitToIpad({
+        type: 'item_edit_text',
+        itemId: item.id,
+        text,
+        color,
+        fontStyle,
+        fontSizeRef: item.fontSizeRef,
+        width,
+        height,
+      });
+    }
+    this.closeTextModal();
   }
 
   private bindClipboardAndDrop(): void {
@@ -658,6 +745,11 @@ class WhiteboardPage {
         this.updateSelectionUi();
         this.markDirty();
         this.openCodeModalForItem(hit);
+      } else if (hit?.kind === 'text') {
+        this.selectedItemId = hit.id;
+        this.updateSelectionUi();
+        this.markDirty();
+        this.openTextModalForItem(hit);
       }
     });
   }
@@ -789,6 +881,7 @@ class WhiteboardPage {
       : undefined;
     this.deleteItemBtn.hidden = !selected;
     this.editCodeBtn.hidden = selected?.kind !== 'code';
+    this.editTextBtn.hidden = selected?.kind !== 'text';
   }
 
   private syncThemeAndPageUi(): void {
@@ -1091,6 +1184,29 @@ class WhiteboardPage {
     }
   }
 
+  private measureTextItemNormBounds(
+    text: string,
+    fontSizeRef: number,
+    fontStyle: TextFontStyle
+  ): { width: number; height: number } {
+    const lines = text.split('\n');
+    const font = getTextFontOption(fontStyle);
+    const unitScale = Math.max(1, this.cssHeight) / 1000;
+    const fontSize = Math.max(12, fontSizeRef * unitScale * font.scaleFactor);
+    const lineHeight = fontSize * 1.24;
+    const padX = fontSize * 0.18;
+    const padY = fontSize * 0.12;
+
+    this.ctx.save();
+    this.ctx.font = `${font.italic ? 'italic ' : ''}${font.weight} ${fontSize}px ${font.fontFamily}`;
+    const maxW = Math.max(...lines.map((l) => this.ctx.measureText(l || ' ').width), 24);
+    this.ctx.restore();
+
+    const width = Math.min(0.92, (maxW + padX * 2) / Math.max(1, this.cssWidth));
+    const height = Math.min(0.8, (lines.length * lineHeight + padY * 2) / Math.max(1, this.cssHeight));
+    return { width, height };
+  }
+
   private placeInlineInkItem(
     text: string,
     color: string,
@@ -1099,33 +1215,37 @@ class WhiteboardPage {
   ): string {
     const lineCount = Math.max(1, text.split('\n').length);
     const targetLinePx = Math.max(
-      28,
+      26,
       Math.min(72, (bounds.height * this.cssHeight) / lineCount)
     );
-    const rendered = renderInlineInkPng(text, color, targetLinePx, this.inlineFontStyle);
-    const normW = Math.min(0.88, rendered.width / Math.max(1, this.cssWidth));
-    const normH = Math.min(0.75, rendered.height / Math.max(1, this.cssHeight));
+    const fontSizeRef = Math.round((targetLinePx * 0.78 * 1000) / Math.max(1, this.cssHeight));
+    const { width: normW, height: normH } = this.measureTextItemNormBounds(
+      text,
+      fontSizeRef,
+      this.inlineFontStyle
+    );
 
     const x =
       placement === 'append'
-        ? Math.max(0.01, Math.min(0.99 - normW, bounds.x + bounds.width + 0.008))
+        ? Math.max(0.01, Math.min(0.99 - normW, bounds.x + bounds.width + 0.01))
         : Math.max(0.01, Math.min(0.99 - normW, bounds.x));
     const y =
       placement === 'append'
         ? Math.max(0.01, Math.min(0.99 - normH, bounds.y + (bounds.height - normH) / 2))
         : Math.max(0.01, Math.min(0.99 - normH, bounds.y));
 
-    const item: BoardImageItem = {
-      kind: 'image',
-      id: makeId('ink'),
+    const item: BoardTextItem = {
+      kind: 'text',
+      id: makeId('txt'),
       pageId: this.engine.getActivePageId(),
       x,
       y,
       width: normW,
       height: normH,
-      dataUrl: rendered.dataUrl,
-      naturalWidth: rendered.width,
-      naturalHeight: rendered.height,
+      text,
+      color,
+      fontStyle: this.inlineFontStyle,
+      fontSizeRef,
       createdAt: Date.now(),
     };
     this.engine.addItem(item);
@@ -1196,18 +1316,39 @@ class WhiteboardPage {
     void chrome.storage.local.set({ [INLINE_STYLE_STORAGE_KEY]: nextFont.id });
 
     const prev = this.lastInlineRun;
-    const text =
-      prev.mode === 'replace'
-        ? prev.result.replaceText || prev.result.appendText
-        : prev.result.kind === 'math'
-          ? prev.result.appendText
-          : prev.result.replaceText;
-    if (!text) return;
+    const existing = this.engine
+      .getActiveItems()
+      .find((it) => it.id === prev.itemId && it.kind === 'text') as BoardTextItem | undefined;
+    if (!existing) return;
 
-    this.engine.removeItem(prev.itemId);
-    this.emitToIpad({ type: 'item_remove', itemId: prev.itemId });
-    const nextId = this.placeInlineInkItem(text, prev.color, prev.bounds, prev.mode);
-    this.lastInlineRun = { ...prev, itemId: nextId };
+    const { width, height } = this.measureTextItemNormBounds(
+      existing.text,
+      existing.fontSizeRef,
+      nextFont.id
+    );
+    if (
+      this.engine.editTextItem(
+        existing.id,
+        existing.text,
+        existing.color,
+        nextFont.id,
+        existing.fontSizeRef,
+        width,
+        height
+      )
+    ) {
+      this.markDirty();
+      this.emitToIpad({
+        type: 'item_edit_text',
+        itemId: existing.id,
+        text: existing.text,
+        color: existing.color,
+        fontStyle: nextFont.id,
+        fontSizeRef: existing.fontSizeRef,
+        width,
+        height,
+      });
+    }
     this.showInlineToast(`Font: ${nextFont.label}`, true);
   }
 

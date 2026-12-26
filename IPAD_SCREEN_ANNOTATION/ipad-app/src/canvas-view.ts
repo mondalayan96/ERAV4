@@ -3,6 +3,7 @@ import {
   DEFAULT_LASER_FADE_MS,
   BoardCodeItem,
   BoardImageItem,
+  BoardTextItem,
   BoardTheme,
   DrawTool,
   EraserMode,
@@ -12,11 +13,13 @@ import {
   StrokeEngine,
   StrokePoint,
   StrokeStyle,
+  TextFontStyle,
   ViewportRect,
   buildShapePoints,
   computeActiveViewportFrame,
   drawBoardBackground,
   formatAspectRatioLabel,
+  getTextFontOption,
   renderStrokeEngine,
   surfacePxToFrameNormalized,
 } from '@inkbridge/shared';
@@ -40,6 +43,7 @@ export interface CanvasViewOptions {
   onHistoryChange: () => void;
   onSelectionChange?: (itemId: string | null) => void;
   onRequestEditCode?: (item: BoardCodeItem) => void;
+  onRequestEditText?: (item: BoardTextItem) => void;
 }
 
 function makeId(prefix: string): string {
@@ -102,6 +106,7 @@ export class IpadCanvasView {
   private onHistoryChange: () => void;
   private onSelectionChange?: (itemId: string | null) => void;
   private onRequestEditCode?: (item: BoardCodeItem) => void;
+  private onRequestEditText?: (item: BoardTextItem) => void;
   private resizeObserver: ResizeObserver;
 
   private cssWidth = 800;
@@ -155,6 +160,7 @@ export class IpadCanvasView {
     this.onHistoryChange = options.onHistoryChange;
     this.onSelectionChange = options.onSelectionChange;
     this.onRequestEditCode = options.onRequestEditCode;
+    this.onRequestEditText = options.onRequestEditText;
 
     this.mirrorVideo = document.createElement('video');
     this.mirrorVideo.className = 'mirror-video';
@@ -189,7 +195,7 @@ export class IpadCanvasView {
     return this.selectedItemId;
   }
 
-  getSelectedItemKind(): 'image' | 'code' | null {
+  getSelectedItemKind(): 'image' | 'code' | 'text' | null {
     if (!this.selectedItemId) return null;
     const item = this.engine.getActiveItems().find((it) => it.id === this.selectedItemId);
     return item ? item.kind : null;
@@ -426,6 +432,57 @@ export class IpadCanvasView {
     return false;
   }
 
+  updateTextItem(
+    itemId: string,
+    text: string,
+    color: string,
+    fontStyle: TextFontStyle
+  ): boolean {
+    const existing = this.engine.getActiveItems().find((it) => it.id === itemId);
+    if (!existing || existing.kind !== 'text') return false;
+
+    const lines = text.split('\n');
+    const font = getTextFontOption(fontStyle);
+    const frameH = Math.max(1, this.frame.height);
+    const frameW = Math.max(1, this.frame.width);
+    const unitScale = frameH / 1000;
+    const fontSize = Math.max(12, existing.fontSizeRef * unitScale * font.scaleFactor);
+    this.ctx.save();
+    this.ctx.font = `${font.italic ? 'italic ' : ''}${font.weight} ${fontSize}px ${font.fontFamily}`;
+    const maxW = Math.max(...lines.map((l) => this.ctx.measureText(l || ' ').width), 24);
+    this.ctx.restore();
+
+    const width = Math.min(0.92, (maxW + fontSize * 0.36) / frameW);
+    const height = Math.min(0.8, (lines.length * fontSize * 1.24 + fontSize * 0.24) / frameH);
+
+    if (
+      this.engine.editTextItem(
+        itemId,
+        text,
+        color,
+        fontStyle,
+        existing.fontSizeRef,
+        width,
+        height
+      )
+    ) {
+      this.onEmit({
+        type: 'item_edit_text',
+        itemId,
+        text,
+        color,
+        fontStyle,
+        fontSizeRef: existing.fontSizeRef,
+        width,
+        height,
+      });
+      this.onHistoryChange();
+      this.markDirty();
+      return true;
+    }
+    return false;
+  }
+
   markDirty(): void {
     this.dirty = true;
     this.scheduleRender();
@@ -573,7 +630,7 @@ export class IpadCanvasView {
       this.selectedItemId = hit ? hit.id : null;
       this.onSelectionChange?.(this.selectedItemId);
 
-      if (hit?.kind === 'code') {
+      if (hit?.kind === 'code' || hit?.kind === 'text') {
         const now = Date.now();
         if (this.lastCodeTap.id === hit.id && now - this.lastCodeTap.ts < 380) {
           this.lastCodeTap = { id: '', ts: 0 };
@@ -585,7 +642,11 @@ export class IpadCanvasView {
             // Ignore
           }
           this.markDirty();
-          this.onRequestEditCode?.(hit);
+          if (hit.kind === 'code') {
+            this.onRequestEditCode?.(hit);
+          } else {
+            this.onRequestEditText?.(hit);
+          }
           return;
         }
         this.lastCodeTap = { id: hit.id, ts: now };
