@@ -178,7 +178,9 @@ export async function recognizeAndSolveInlineInk(
       : mode === 'fix_text'
         ? 'Transcribe the handwritten text/formula cleanly so it can replace messy ink in-place on the canvas. If it also contains calculable math (including multi-variable assignments like "x = 27, y = 25, z = x - y"), put the comma-separated assignment chain in mathExpr.'
         : 'Classify as "math" if it is a calculable math expression (including variable chains like "x = 27, y = 25, z = x - y"), "text" if it is legible handwritten word(s)/phrase/note, or "drawing" if it is shapes/arrows/lines/doodles.',
-    'Convert multiplication symbols (x, ×, ·) to "*", division (÷) to "/", square root √x to "sqrt(x)", and exponents like 3² to "3^2" inside mathExpr.',
+    'Convert multiplication symbols (x, ×, ·) to "*", division (÷) to "/", square root √x to "sqrt(x)", and exponents like 2² to "2^2" inside mathExpr.',
+    'For trigonometry: assume DEGREES by default unless "rad" or "pi" is present — convert "sin 90" / "sin90" / "sn90" / "sin(90°)" to "sind(90)", "cos 60" to "cosd(60)", "tan 45" to "tand(45)". Keep "sin(pi/2)" as "sin(pi/2)" (radians).',
+    'Always put parentheses around function arguments (e.g., "sind(90)", never "sin 90").',
     'Do NOT compute the answer yourself — only extract mathExpr cleanly (our safe calculator computes it).',
     'Strip any trailing "=" sign from mathExpr, and set hasTrailingEquals=true if the user wrote "=".',
     'Return ONLY raw JSON:',

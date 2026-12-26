@@ -1004,6 +1004,8 @@ class WhiteboardPage {
     out.width = Math.max(1, Math.round(sw * dpr));
     out.height = Math.max(1, Math.round(sh * dpr));
     const octx = out.getContext('2d')!;
+    octx.fillStyle = this.engine.getBoardTheme() === 'dark' ? '#0f172a' : '#ffffff';
+    octx.fillRect(0, 0, out.width, out.height);
     octx.drawImage(
       this.canvas,
       sx * (this.canvas.width / Math.max(1, this.cssWidth)),

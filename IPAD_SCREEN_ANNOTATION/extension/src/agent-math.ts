@@ -209,6 +209,25 @@ function evalSingleExpression(
       case 'tan':
         expectArgs(name, args, 1);
         return Math.tan(args[0]);
+      case 'sind': {
+        expectArgs(name, args, 1);
+        const v = Math.sin((args[0] * Math.PI) / 180);
+        return Math.abs(v - Math.round(v)) < 1e-12 ? Math.round(v) : v;
+      }
+      case 'cosd': {
+        expectArgs(name, args, 1);
+        const v = Math.cos((args[0] * Math.PI) / 180);
+        return Math.abs(v - Math.round(v)) < 1e-12 ? Math.round(v) : v;
+      }
+      case 'tand': {
+        expectArgs(name, args, 1);
+        const rad = (args[0] * Math.PI) / 180;
+        if (Math.abs(Math.cos(rad)) < 1e-12) {
+          throw new Error(`tan(${args[0]}°) is undefined.`);
+        }
+        const v = Math.tan(rad);
+        return Math.abs(v - Math.round(v)) < 1e-12 ? Math.round(v) : v;
+      }
       case 'floor':
         expectArgs(name, args, 1);
         return Math.floor(args[0]);
@@ -268,7 +287,7 @@ function evalSingleExpression(
       }
       default:
         throw new Error(
-          `Unknown function "${name}". Supported: sqrt, abs, exp, ln, log, log2, sin, cos, tan, floor, ceil, round, pow, sum, avg, min, max, fact, fib, fib_sum, fib_exp_sum.`
+          `Unknown function "${name}". Supported: sqrt, abs, exp, ln, log, log2, sin, cos, tan, sind, cosd, tand, floor, ceil, round, pow, sum, avg, min, max, fact, fib, fib_sum, fib_exp_sum.`
         );
     }
   };
