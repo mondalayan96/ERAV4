@@ -63,6 +63,14 @@ Implemented in [`../extension/src/agent-loop.ts`](../extension/src/agent-loop.ts
 
 ---
 
+## Captured LLM Agent Logs
+
+| Run | Model | Turns | Latency | Tokens | Tools Used | Log File |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| **Photosynthesis + Diagram (`agent_my4iroou`)** | `gemini-3-flash-preview` | 2 | `7228 ms` | `7242` | `recognize_handwriting`, `fetch_wikipedia_summary`, `search_web_diagram`, `propose_whiteboard_card` | [`agent-logs/photosynthesis-agent_my4iroou.md`](./agent-logs/photosynthesis-agent_my4iroou.md) |
+
+---
+
 ## Submitting Your LLM Logs (After Testing)
 
 1. Reload the unpacked extension in `chrome://extensions` from `IPAD_SCREEN_ANNOTATION/extension/dist`.
