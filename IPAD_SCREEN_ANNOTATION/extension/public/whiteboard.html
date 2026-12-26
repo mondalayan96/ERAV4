@@ -25,7 +25,19 @@
         <button id="wb-delete-item" class="wb-btn danger" hidden title="Delete selected image/code card">Delete Item</button>
         <button id="wb-export-png" class="wb-btn">Export PNG</button>
         <button id="wb-export-pdf" class="wb-btn primary">Export PDF (All Pages)</button>
-        <button id="wb-ai-select" class="wb-btn" title="Drag a box over handwritten strokes to beautify, suggest formula/code, or explain with a diagram">✨ AI Select</button>
+        <select id="wb-notes-mode" class="wb-select" title="Auto Math Notes & Inline Handwriting Fix (triggers after 1.4s pause)">
+          <option value="off">🪄 Notes: Off</option>
+          <option value="math">🪄 Math Auto</option>
+          <option value="math_and_text">🪄 Math + Fix</option>
+        </select>
+        <select id="wb-ink-font" class="wb-select" title="Handwriting font style for in-place text & math">
+          <option value="neat">Neat Print</option>
+          <option value="cursive">Cursive</option>
+          <option value="marker">Marker Pen</option>
+          <option value="clean">Clean Sans</option>
+          <option value="math">Math Serif</option>
+        </select>
+        <button id="wb-ai-select" class="wb-btn" title="Drag a box over handwritten strokes to solve inline, fix handwriting, suggest formula/code, or explain with a diagram">✨ AI Select</button>
         <button id="wb-toggle-agent" class="wb-btn agent" title="Toggle in-tab AI Agent drawer">🤖 Agent</button>
         <button id="wb-open-copilot" class="wb-btn copilot" title="Send current whiteboard page to AI Study Copilot">Copilot Tab</button>
       </div>
@@ -36,10 +48,19 @@
         <canvas id="wb-canvas"></canvas>
         <div id="ai-select-box" class="ai-select-box" hidden></div>
         <div id="ai-select-bar" class="ai-select-bar" hidden>
-          <button type="button" class="wb-btn primary" id="ai-sel-beautify">✨ Beautify</button>
+          <button type="button" class="wb-btn primary" id="ai-sel-solve" title="Compute inline math right beside handwriting">= Solve</button>
+          <button type="button" class="wb-btn" id="ai-sel-fix-ink" title="Replace or place clean handwriting directly in-place (no card)">🪄 Fix Ink</button>
+          <button type="button" class="wb-btn" id="ai-sel-beautify" title="Open full Agent card preview">Card</button>
           <button type="button" class="wb-btn" id="ai-sel-suggest">💡 Suggest</button>
-          <button type="button" class="wb-btn" id="ai-sel-diagram">📘 Explain + Diagram</button>
+          <button type="button" class="wb-btn" id="ai-sel-diagram">📘 Diagram</button>
           <button type="button" class="wb-btn" id="ai-sel-cancel">✕</button>
+        </div>
+        <div id="inline-notes-toast" class="inline-notes-toast" hidden>
+          <span id="inline-toast-text">3 + 4 = 7</span>
+          <button type="button" class="inline-toast-btn primary" id="inline-toast-replace">Replace</button>
+          <button type="button" class="inline-toast-btn" id="inline-toast-restyle" title="Switch handwriting font & re-render">Font</button>
+          <button type="button" class="inline-toast-btn" id="inline-toast-undo">Undo</button>
+          <button type="button" class="inline-toast-btn" id="inline-toast-close">✕</button>
         </div>
         <div class="wb-paste-hint">Draw, clear, undo, switch themes &amp; pages from iPad • Press <strong>Cmd+V</strong> here to paste screenshots or code • Use <strong>✨ AI Select</strong> over handwriting</div>
         <input type="file" id="wb-file-input" accept="image/*" hidden />

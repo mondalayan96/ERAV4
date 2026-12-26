@@ -23,6 +23,19 @@ import { buildMultiPagePdfBlob, renderSinglePageDataUrl } from './pdf-export';
 import { SelectionCropPayload, WhiteboardAgentDrawer } from './agent-drawer';
 import { PendingCardSuggestion, WhiteboardContextSnapshot } from './agent-tools';
 import { ViewUpdateEvent } from './ext-messages';
+import { COPILOT_SETTINGS_KEY, CopilotSettings, DEFAULT_COPILOT_SETTINGS } from './copilot-gemini';
+import {
+  INLINE_FONT_OPTIONS,
+  INLINE_STYLE_STORAGE_KEY,
+  InlineFontStyle,
+  InlineRecognitionResult,
+  NotesAutoMode,
+  NormalizedBounds,
+  computeStrokesClusterInfo,
+  getInlineFontOption,
+  recognizeAndSolveInlineInk,
+  renderInlineInkPng,
+} from './inline-notes';
 
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -108,6 +121,25 @@ class WhiteboardPage {
   private aiBoxPx: { x: number; y: number; w: number; h: number } | null = null;
   private agentDrawer: WhiteboardAgentDrawer;
 
+  private notesModeSelect = document.getElementById('wb-notes-mode') as HTMLSelectElement;
+  private inkFontSelect = document.getElementById('wb-ink-font') as HTMLSelectElement;
+  private inlineToastEl = document.getElementById('inline-notes-toast')!;
+  private inlineToastTextEl = document.getElementById('inline-toast-text')!;
+  private inlineNotesMode: NotesAutoMode = 'off';
+  private inlineFontStyle: InlineFontStyle = 'neat';
+  private processedStrokeIds = new Set<string>();
+  private pendingAutoStrokeIds = new Set<string>();
+  private autoNotesTimer: number | null = null;
+  private inlineBusy = false;
+  private inlineToastHideTimer: number | null = null;
+  private lastInlineRun: {
+    itemId: string;
+    bounds: NormalizedBounds;
+    color: string;
+    result: InlineRecognitionResult;
+    mode: 'append' | 'replace';
+  } | null = null;
+
   constructor() {
     this.canvas = document.getElementById('wb-canvas') as HTMLCanvasElement;
     const ctx = this.canvas.getContext('2d');
@@ -136,6 +168,7 @@ class WhiteboardPage {
         }, 0);
       },
     });
+    void this.loadInlineFontPref();
     void this.initSession();
     this.scheduleRender();
   }
@@ -165,6 +198,9 @@ class WhiteboardPage {
         if (this.engine.applyMessage(msg.msg)) {
           this.syncThemeAndPageUi();
           this.markDirty();
+          if (msg.msg.type === 'stroke_end') {
+            this.onStrokeCommittedForAutoNotes(msg.msg.strokeId);
+          }
         }
       } else if (msg.kind === 'status_update') {
         this.applyStatus(msg.roomCode, msg.status, msg.transport);
@@ -251,6 +287,12 @@ class WhiteboardPage {
       this.setAiSelectMode(!this.aiSelectMode);
     });
 
+    document.getElementById('ai-sel-solve')?.addEventListener('click', () => {
+      void this.triggerInlineSelect('math');
+    });
+    document.getElementById('ai-sel-fix-ink')?.addEventListener('click', () => {
+      void this.triggerInlineSelect('fix_text');
+    });
     document.getElementById('ai-sel-beautify')?.addEventListener('click', () => {
       this.triggerAiSelection('beautify');
     });
@@ -262,6 +304,49 @@ class WhiteboardPage {
     });
     document.getElementById('ai-sel-cancel')?.addEventListener('click', () => {
       this.setAiSelectMode(false);
+    });
+
+    this.notesModeSelect.addEventListener('change', () => {
+      const next = this.notesModeSelect.value as NotesAutoMode;
+      this.inlineNotesMode = next;
+      // Mark all currently existing strokes as already processed so we only react to newly written strokes
+      if (next !== 'off') {
+        for (const s of this.engine.getAllStrokes()) {
+          this.processedStrokeIds.add(s.id);
+        }
+        this.pendingAutoStrokeIds.clear();
+        this.showInlineToast(
+          next === 'math'
+            ? 'Math Auto ON — write e.g. 3+4 and pause 1.4s'
+            : 'Math + Fix ON — write math or words & pause 1.4s',
+          false
+        );
+      } else {
+        this.pendingAutoStrokeIds.clear();
+        if (this.autoNotesTimer !== null) {
+          window.clearTimeout(this.autoNotesTimer);
+          this.autoNotesTimer = null;
+        }
+        this.hideInlineToast();
+      }
+    });
+
+    this.inkFontSelect.addEventListener('change', () => {
+      this.inlineFontStyle = this.inkFontSelect.value as InlineFontStyle;
+      void chrome.storage.local.set({ [INLINE_STYLE_STORAGE_KEY]: this.inlineFontStyle });
+    });
+
+    document.getElementById('inline-toast-replace')?.addEventListener('click', () => {
+      this.swapLastInlineToReplace();
+    });
+    document.getElementById('inline-toast-restyle')?.addEventListener('click', () => {
+      this.cycleLastInlineFont();
+    });
+    document.getElementById('inline-toast-undo')?.addEventListener('click', () => {
+      this.undoLastInline();
+    });
+    document.getElementById('inline-toast-close')?.addEventListener('click', () => {
+      this.hideInlineToast();
     });
 
     document.getElementById('wb-add-image')?.addEventListener('click', () => {
@@ -855,6 +940,313 @@ class WhiteboardPage {
     if (!crop) return;
     this.setAiSelectMode(false);
     this.agentDrawer.launchWithSelection(mode, crop);
+  }
+
+  private async loadInlineFontPref(): Promise<void> {
+    const stored = await chrome.storage.local.get([INLINE_STYLE_STORAGE_KEY]);
+    const saved = stored[INLINE_STYLE_STORAGE_KEY] as InlineFontStyle | undefined;
+    if (saved && INLINE_FONT_OPTIONS.some((f) => f.id === saved)) {
+      this.inlineFontStyle = saved;
+      this.inkFontSelect.value = saved;
+    }
+  }
+
+  private async getCopilotCreds(): Promise<{ apiKey: string; model: string }> {
+    const stored = await chrome.storage.local.get([COPILOT_SETTINGS_KEY]);
+    const cfg: CopilotSettings = {
+      ...DEFAULT_COPILOT_SETTINGS,
+      ...(stored[COPILOT_SETTINGS_KEY] ?? {}),
+    };
+    return {
+      apiKey: cfg.apiKey.trim(),
+      model: cfg.modelA || 'gemini-3.1-flash-lite',
+    };
+  }
+
+  private cropNormalizedBoundsDataUrl(bounds: NormalizedBounds): string {
+    const pad = 12;
+    const x = bounds.x * this.cssWidth;
+    const y = bounds.y * this.cssHeight;
+    const w = bounds.width * this.cssWidth;
+    const h = bounds.height * this.cssHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const sx = Math.max(0, x - pad);
+    const sy = Math.max(0, y - pad);
+    const sw = Math.min(this.cssWidth - sx, w + pad * 2);
+    const sh = Math.min(this.cssHeight - sy, h + pad * 2);
+
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(sw * dpr));
+    out.height = Math.max(1, Math.round(sh * dpr));
+    const octx = out.getContext('2d')!;
+    // Fill solid background matching board theme so Vision reads light/dark ink accurately
+    octx.fillStyle = this.engine.getBoardTheme() === 'dark' ? '#0f172a' : '#ffffff';
+    octx.fillRect(0, 0, out.width, out.height);
+    octx.drawImage(
+      this.canvas,
+      sx * (this.canvas.width / Math.max(1, this.cssWidth)),
+      sy * (this.canvas.height / Math.max(1, this.cssHeight)),
+      sw * (this.canvas.width / Math.max(1, this.cssWidth)),
+      sh * (this.canvas.height / Math.max(1, this.cssHeight)),
+      0,
+      0,
+      out.width,
+      out.height
+    );
+    return out.toDataURL('image/png');
+  }
+
+  private onStrokeCommittedForAutoNotes(strokeId: string): void {
+    if (this.inlineNotesMode === 'off') return;
+    if (this.processedStrokeIds.has(strokeId)) return;
+    this.pendingAutoStrokeIds.add(strokeId);
+
+    if (this.autoNotesTimer !== null) {
+      window.clearTimeout(this.autoNotesTimer);
+    }
+    this.autoNotesTimer = window.setTimeout(() => {
+      this.autoNotesTimer = null;
+      void this.runAutoNotesBatch();
+    }, 1400);
+  }
+
+  private async runAutoNotesBatch(): Promise<void> {
+    if (this.inlineNotesMode === 'off' || this.inlineBusy) return;
+    if (this.pendingAutoStrokeIds.size === 0) return;
+
+    const ids = Array.from(this.pendingAutoStrokeIds);
+    this.pendingAutoStrokeIds.clear();
+    const strokes = this.engine
+      .getAllStrokes()
+      .filter((s) => ids.includes(s.id));
+    if (strokes.length === 0) return;
+
+    // Ignore accidental single tiny dot taps
+    const totalPts = strokes.reduce((acc, s) => acc + s.points.length, 0);
+    if (totalPts < 5) return;
+
+    const cluster = computeStrokesClusterInfo(strokes);
+    if (!cluster) return;
+    for (const id of cluster.strokeIds) this.processedStrokeIds.add(id);
+
+    const { apiKey, model } = await this.getCopilotCreds();
+    if (!apiKey) {
+      this.showInlineToast('Add Gemini API key in Agent/Copilot Settings for Notes Mode', false);
+      return;
+    }
+
+    const cropDataUrl = this.cropNormalizedBoundsDataUrl(cluster.bounds);
+    this.inlineBusy = true;
+    this.showInlineToast('✨ Reading ink...', false);
+    try {
+      const result = await recognizeAndSolveInlineInk(
+        apiKey,
+        model,
+        cropDataUrl,
+        this.inlineNotesMode === 'math' ? 'math' : 'math_and_text'
+      );
+      this.applyInlineResult(result, cluster.bounds, cluster.dominantColor, false);
+    } catch (err) {
+      this.showInlineToast(`Notes error: ${(err as Error).message}`, false);
+    } finally {
+      this.inlineBusy = false;
+    }
+  }
+
+  private async triggerInlineSelect(mode: 'math' | 'fix_text'): Promise<void> {
+    const crop = this.captureSelectionCrop();
+    if (!crop) return;
+    this.setAiSelectMode(false);
+
+    const { apiKey, model } = await this.getCopilotCreds();
+    if (!apiKey) {
+      this.agentDrawer.open();
+      this.showInlineToast('Add your Gemini API key in Agent Settings first', false);
+      return;
+    }
+
+    // Find dominant color of strokes inside the selected box
+    const strokesInBox = this.engine.getAllStrokes().filter((s) =>
+      s.points.some(
+        (pt) =>
+          pt.x >= crop.bounds.x &&
+          pt.x <= crop.bounds.x + crop.bounds.width &&
+          pt.y >= crop.bounds.y &&
+          pt.y <= crop.bounds.y + crop.bounds.height
+      )
+    );
+    const cluster = computeStrokesClusterInfo(strokesInBox);
+    const fallbackColor = this.engine.getBoardTheme() === 'dark' ? '#f8fafc' : '#0f172a';
+    const color = cluster?.dominantColor ?? fallbackColor;
+
+    this.inlineBusy = true;
+    this.showInlineToast(mode === 'math' ? 'Solving inline...' : 'Cleaning handwriting...', false);
+    try {
+      const result = await recognizeAndSolveInlineInk(apiKey, model, crop.dataUrl, mode);
+      this.applyInlineResult(result, crop.bounds, color, mode === 'fix_text');
+    } catch (err) {
+      this.showInlineToast(`Error: ${(err as Error).message}`, false);
+    } finally {
+      this.inlineBusy = false;
+    }
+  }
+
+  private placeInlineInkItem(
+    text: string,
+    color: string,
+    bounds: NormalizedBounds,
+    placement: 'append' | 'replace'
+  ): string {
+    const lineCount = Math.max(1, text.split('\n').length);
+    const targetLinePx = Math.max(
+      28,
+      Math.min(72, (bounds.height * this.cssHeight) / lineCount)
+    );
+    const rendered = renderInlineInkPng(text, color, targetLinePx, this.inlineFontStyle);
+    const normW = Math.min(0.88, rendered.width / Math.max(1, this.cssWidth));
+    const normH = Math.min(0.75, rendered.height / Math.max(1, this.cssHeight));
+
+    const x =
+      placement === 'append'
+        ? Math.max(0.01, Math.min(0.99 - normW, bounds.x + bounds.width + 0.008))
+        : Math.max(0.01, Math.min(0.99 - normW, bounds.x));
+    const y =
+      placement === 'append'
+        ? Math.max(0.01, Math.min(0.99 - normH, bounds.y + (bounds.height - normH) / 2))
+        : Math.max(0.01, Math.min(0.99 - normH, bounds.y));
+
+    const item: BoardImageItem = {
+      kind: 'image',
+      id: makeId('ink'),
+      pageId: this.engine.getActivePageId(),
+      x,
+      y,
+      width: normW,
+      height: normH,
+      dataUrl: rendered.dataUrl,
+      naturalWidth: rendered.width,
+      naturalHeight: rendered.height,
+      createdAt: Date.now(),
+    };
+    this.engine.addItem(item);
+    this.markDirty();
+    this.emitToIpad({ type: 'item_add', item });
+    return item.id;
+  }
+
+  private applyInlineResult(
+    result: InlineRecognitionResult,
+    bounds: NormalizedBounds,
+    color: string,
+    preferReplaceText: boolean
+  ): void {
+    if (result.kind === 'math' && result.appendText) {
+      const id = this.placeInlineInkItem(result.appendText, color, bounds, 'append');
+      this.lastInlineRun = {
+        itemId: id,
+        bounds,
+        color,
+        result,
+        mode: 'append',
+      };
+      this.showInlineToast(`${result.replaceText ?? result.appendText}`, true);
+      return;
+    }
+
+    if (result.kind === 'text' && result.replaceText) {
+      const placement = preferReplaceText ? 'append' : 'append';
+      const id = this.placeInlineInkItem(result.replaceText, color, bounds, placement);
+      this.lastInlineRun = {
+        itemId: id,
+        bounds,
+        color,
+        result,
+        mode: 'append',
+      };
+      const fontLabel = getInlineFontOption(this.inlineFontStyle).label;
+      this.showInlineToast(`"${result.replaceText.slice(0, 28)}" (${fontLabel})`, true);
+      return;
+    }
+
+    this.hideInlineToast();
+  }
+
+  private swapLastInlineToReplace(): void {
+    if (!this.lastInlineRun) return;
+    const prev = this.lastInlineRun;
+    const text = prev.result.replaceText || prev.result.appendText;
+    if (!text) return;
+
+    // Remove appended item, erase original strokes inside bounds, drop crisp replacement in exact place
+    this.engine.removeItem(prev.itemId);
+    this.emitToIpad({ type: 'item_remove', itemId: prev.itemId });
+    this.eraseStrokesInBounds(prev.bounds);
+
+    const nextId = this.placeInlineInkItem(text, prev.color, prev.bounds, 'replace');
+    this.lastInlineRun = { ...prev, itemId: nextId, mode: 'replace' };
+    this.showInlineToast(`Replaced with "${text.slice(0, 28)}"`, true);
+  }
+
+  private cycleLastInlineFont(): void {
+    if (!this.lastInlineRun) return;
+    const idx = INLINE_FONT_OPTIONS.findIndex((f) => f.id === this.inlineFontStyle);
+    const nextFont = INLINE_FONT_OPTIONS[(idx + 1) % INLINE_FONT_OPTIONS.length];
+    this.inlineFontStyle = nextFont.id;
+    this.inkFontSelect.value = nextFont.id;
+    void chrome.storage.local.set({ [INLINE_STYLE_STORAGE_KEY]: nextFont.id });
+
+    const prev = this.lastInlineRun;
+    const text =
+      prev.mode === 'replace'
+        ? prev.result.replaceText || prev.result.appendText
+        : prev.result.kind === 'math'
+          ? prev.result.appendText
+          : prev.result.replaceText;
+    if (!text) return;
+
+    this.engine.removeItem(prev.itemId);
+    this.emitToIpad({ type: 'item_remove', itemId: prev.itemId });
+    const nextId = this.placeInlineInkItem(text, prev.color, prev.bounds, prev.mode);
+    this.lastInlineRun = { ...prev, itemId: nextId };
+    this.showInlineToast(`Font: ${nextFont.label}`, true);
+  }
+
+  private undoLastInline(): void {
+    if (!this.lastInlineRun) return;
+    const prev = this.lastInlineRun;
+    this.engine.removeItem(prev.itemId);
+    this.emitToIpad({ type: 'item_remove', itemId: prev.itemId });
+    if (prev.mode === 'replace') {
+      // Also undo the stroke erase snapshot
+      this.engine.undo();
+      this.emitToIpad({ type: 'undo' });
+    }
+    this.lastInlineRun = null;
+    this.markDirty();
+    this.hideInlineToast();
+  }
+
+  private showInlineToast(text: string, showActions: boolean): void {
+    this.inlineToastTextEl.textContent = text;
+    document.getElementById('inline-toast-replace')!.hidden = !showActions;
+    document.getElementById('inline-toast-restyle')!.hidden = !showActions;
+    document.getElementById('inline-toast-undo')!.hidden = !showActions;
+    this.inlineToastEl.hidden = false;
+
+    if (this.inlineToastHideTimer !== null) {
+      window.clearTimeout(this.inlineToastHideTimer);
+    }
+    this.inlineToastHideTimer = window.setTimeout(() => {
+      this.hideInlineToast();
+    }, showActions ? 9000 : 3500);
+  }
+
+  private hideInlineToast(): void {
+    if (this.inlineToastHideTimer !== null) {
+      window.clearTimeout(this.inlineToastHideTimer);
+      this.inlineToastHideTimer = null;
+    }
+    this.inlineToastEl.hidden = true;
   }
 
   private buildWhiteboardContextSnapshot(): WhiteboardContextSnapshot {

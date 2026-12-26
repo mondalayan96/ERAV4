@@ -198,7 +198,8 @@ Click **✨ AI Study Copilot** inside the InkBridge extension popup — or **✨
 ## InkBridge Teaching Agent (Session 3 — In-Tab Whiteboard Drawer & Copilot AI Improve)
 
 Use the agent directly **inside the Whiteboard tab** (zero tab switching) or via **Copilot → AI Improve (Agent)**:
-- **`✨ AI Select` (Whiteboard top bar):** Drag a box over handwritten strokes → click **`Beautify`** (Keep Both default + optional Replace Strokes), **`Suggest`** (formula/code card), or **`Explain + Diagram`** (verified Wikipedia summary + real auto-cropped Wikimedia Commons diagram).
+- **`🪄 Notes Mode` & Handwriting Font Picker (Whiteboard top bar):** Toggle **`Off` / `Math Auto` / `Math + Fix`** for Apple Notes–style inline solving (`3+4` → transparent **`= 7`** right beside your handwriting after a 1.4s pause, with quick **Replace / Font / Undo** toast) and choose between **`Neat Print`**, **`Cursive`**, **`Marker Pen`**, **`Clean Sans`**, and **`Math Serif`** — zero card boxes, synced live to iPad!
+- **`✨ AI Select` (Whiteboard top bar):** Drag a box over handwritten strokes → click **`= Solve`**, **`🪄 Fix Ink`**, **`Card`**, **`Suggest`**, or **`Diagram`** (verified Wikipedia summary + real auto-cropped Wikimedia Commons diagram).
 - **`🤖 Agent` (Whiteboard top bar):** Collapsible right-side drawer with live multi-turn reasoning & tool trace, pending suggestion cards (human-in-the-loop **Accept / Dismiss**, synced live to iPad), preset demo chips, and **Copy / Download `.md` & `.json` Agent Logs**.
 - **7 Custom Tools:** `get_whiteboard_context`, `evaluate_math`, `fetch_wikipedia_summary`, `search_web_diagram`, `recognize_handwriting`, `propose_whiteboard_card`, and `propose_worked_example` (renders textbook-style math derivations & code dry-run traces in UI and as crisp PNG cards on the Whiteboard + iPad).
 - See [`homework/SESSION3_AGENT_README.md`](./homework/SESSION3_AGENT_README.md) for full tool schemas, example prompts, and submission log instructions.

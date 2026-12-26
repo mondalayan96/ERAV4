@@ -181,12 +181,59 @@ body.theme-dark {
 .ai-select-bar {
   position: absolute;
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
   padding: 5px;
   border-radius: 10px;
   background: rgba(15, 23, 42, 0.94);
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
   z-index: 12;
+}
+
+.inline-notes-toast {
+  position: absolute;
+  bottom: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3);
+  z-index: 14;
+}
+
+.inline-notes-toast span {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inline-toast-btn {
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 9px;
+  cursor: pointer;
+}
+
+.inline-toast-btn.primary {
+  background: #2563eb;
+  border-color: #3b82f6;
+}
+
+.inline-toast-btn:hover {
+  filter: brightness(1.12);
 }
 
 .agent-drawer {

@@ -11,9 +11,13 @@
 ### Two Unified Surfaces (Zero Duplicated Logic)
 1. **In-Tab Whiteboard Agent (`whiteboard.html`) — Live Teaching Mode**
    - **`✨ AI Select`** — Drag a box around handwritten strokes on the canvas. A floating bar pops up directly above your box:
-     - **`Beautify`** — Transcribes messy handwriting into a crisp typed/math/code card (**Keep Both & Insert** default + optional **Replace Strokes** that syncs cleanly to iPad).
+     - **`= Solve`** — Solves handwritten math inline (`3+4` → `= 7`, transparent ink matching your pen color, zero card box!) using `evaluate_math`.
+     - **`🪄 Fix Ink`** — Cleans messy handwriting **in place** using your chosen font (**Neat Print**, **Cursive**, **Marker Pen**, **Clean Sans**, or **Math Serif**) on a transparent background (no card box!).
+     - **`Card`** — Transcribes messy handwriting into a structured preview card (**Keep Both & Insert** default + optional **Replace Strokes** synced cleanly to iPad).
      - **`Suggest`** — Recognizes a written algorithm/formula name (e.g., `"binary search"`, `"quadratic formula"`) and proposes a ready-to-teach card.
-     - **`Explain + Diagram`** — Recognizes a topic (e.g., `"photosynthesis"`), fetches a verified Wikipedia summary, and searches Wikimedia Commons for the clearest real educational diagram (auto-cropped, with **Next Match** switcher).
+     - **`Diagram`** — Recognizes a topic (e.g., `"photosynthesis"`), fetches a verified Wikipedia summary, and searches Wikimedia Commons for the clearest real educational diagram (auto-cropped, with **Next Match** switcher).
+   - **`🪄 Notes Mode` (Apple Notes–style Auto Inline Math & Fix):** Dropdown in the Whiteboard top bar (`Off` / `Math Auto` / `Math + Fix`). When enabled, pausing 1.4s after writing `3 + 4` automatically renders transparent ink `= 7` right beside your handwriting, with a quick floating bar (**`Replace`** | **`Font`** switcher | **`Undo`** | **`✕`**). Non-math drawings/arrows are ignored cleanly.
+   - **Handwriting Font Picker (`Neat Print` / `Cursive` / `Marker Pen` / `Clean Sans` / `Math Serif`):** Saved in `chrome.storage.local` and applied directly to transparent inline ink PNGs (syncs live to iPad with zero protocol changes!).
    - **`🤖 Agent`** — Collapsible right-side drawer right beside the live Whiteboard (zero tab switching). Displays every turn (`Query N → Model → Tool Call → Tool Result → Final Answer`), pending suggestion cards with **Accept / Dismiss**, quick preset chips, and **Copy / Download `.md` & `.json` Agent Logs**.
 2. **Copilot AI Improve Tab (`copilot.html`) — Full Study Material Mode**
    - New **`AI Improve (Agent)`** tab with **`✨ AI Improve Live Whiteboard`**, which pulls live Whiteboard state via the background service worker, runs the exact same multi-step agent, and lets you push any proposed card or cropped web diagram straight back onto the live Whiteboard + iPad.
