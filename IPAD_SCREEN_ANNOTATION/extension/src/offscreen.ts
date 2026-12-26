@@ -255,6 +255,8 @@ class OffscreenSessionManager {
 
   sendToIpad(msg: AnnotationMessage, exceptPort?: chrome.runtime.Port): void {
     if (
+      msg.type === 'erase_step' ||
+      msg.type === 'erase_end' ||
       msg.type === 'clear_canvas' ||
       msg.type === 'undo' ||
       msg.type === 'redo' ||

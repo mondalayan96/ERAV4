@@ -1258,30 +1258,31 @@ class WhiteboardPage {
     result: InlineRecognitionResult,
     bounds: NormalizedBounds,
     color: string,
-    preferReplaceText: boolean
+    _preferReplaceText: boolean
   ): void {
-    if (result.kind === 'math' && result.appendText) {
-      const id = this.placeInlineInkItem(result.appendText, color, bounds, 'append');
+    if (result.kind === 'math' && result.replaceText) {
+      this.eraseStrokesInBounds(bounds);
+      const id = this.placeInlineInkItem(result.replaceText, color, bounds, 'replace');
       this.lastInlineRun = {
         itemId: id,
         bounds,
         color,
         result,
-        mode: 'append',
+        mode: 'replace',
       };
-      this.showInlineToast(`${result.replaceText ?? result.appendText}`, true);
+      this.showInlineToast(result.replaceText, true);
       return;
     }
 
     if (result.kind === 'text' && result.replaceText) {
-      const placement = preferReplaceText ? 'append' : 'append';
-      const id = this.placeInlineInkItem(result.replaceText, color, bounds, placement);
+      this.eraseStrokesInBounds(bounds);
+      const id = this.placeInlineInkItem(result.replaceText, color, bounds, 'replace');
       this.lastInlineRun = {
         itemId: id,
         bounds,
         color,
         result,
-        mode: 'append',
+        mode: 'replace',
       };
       const fontLabel = getInlineFontOption(this.inlineFontStyle).label;
       this.showInlineToast(`"${result.replaceText.slice(0, 28)}" (${fontLabel})`, true);
@@ -1358,7 +1359,9 @@ class WhiteboardPage {
     this.engine.removeItem(prev.itemId);
     this.emitToIpad({ type: 'item_remove', itemId: prev.itemId });
     if (prev.mode === 'replace') {
-      // Also undo the stroke erase snapshot
+      // Undo both the removed item snapshot and the stroke erase snapshot
+      this.engine.undo();
+      this.emitToIpad({ type: 'undo' });
       this.engine.undo();
       this.emitToIpad({ type: 'undo' });
     }
@@ -1369,7 +1372,8 @@ class WhiteboardPage {
 
   private showInlineToast(text: string, showActions: boolean): void {
     this.inlineToastTextEl.textContent = text;
-    document.getElementById('inline-toast-replace')!.hidden = !showActions;
+    document.getElementById('inline-toast-replace')!.hidden =
+      !showActions || this.lastInlineRun?.mode === 'replace';
     document.getElementById('inline-toast-restyle')!.hidden = !showActions;
     document.getElementById('inline-toast-undo')!.hidden = !showActions;
     this.inlineToastEl.hidden = false;
@@ -1416,9 +1420,11 @@ class WhiteboardPage {
 
   private eraseStrokesInBounds(bounds: { x: number; y: number; width: number; height: number }): void {
     const pageStrokes = this.engine.getAllStrokes();
-    const erasePts: Array<{ x: number; y: number }> = [];
+    const eraseId = makeId('ai_erase');
+    let erasedAny = false;
+
     for (const stroke of pageStrokes) {
-      if (stroke.style.tool === 'laser') continue;
+      if (stroke.style.tool === 'laser' || stroke.points.length === 0) continue;
       const hitsBox = stroke.points.some(
         (pt) =>
           pt.x >= bounds.x &&
@@ -1426,23 +1432,28 @@ class WhiteboardPage {
           pt.y >= bounds.y &&
           pt.y <= bounds.y + bounds.height
       );
-      if (hitsBox && stroke.points.length > 0) {
-        erasePts.push({ x: stroke.points[0].x, y: stroke.points[0].y });
-      }
-    }
-    if (erasePts.length === 0) return;
+      if (!hitsBox) continue;
 
-    const eraseId = makeId('ai_erase');
-    this.engine.applyEraseStep(eraseId, 'stroke', erasePts, 10);
-    this.engine.endErase(eraseId);
-    this.emitToIpad({
-      type: 'erase_step',
-      eraseId,
-      mode: 'stroke',
-      points: erasePts,
-      radiusRef: 10,
-    });
-    this.emitToIpad({ type: 'erase_end', eraseId });
+      // Send one isolated single-point erase_step per stroke so we never accidentally
+      // erase unrelated strokes along a connecting line between two distant letters!
+      const p = stroke.points[Math.floor(stroke.points.length / 2)];
+      const singlePt = [{ x: p.x, y: p.y }];
+      this.engine.applyEraseStep(eraseId, 'stroke', singlePt, 14);
+      this.emitToIpad({
+        type: 'erase_step',
+        eraseId,
+        mode: 'stroke',
+        points: singlePt,
+        radiusRef: 14,
+      });
+      erasedAny = true;
+    }
+
+    if (erasedAny) {
+      this.engine.endErase(eraseId);
+      this.emitToIpad({ type: 'erase_end', eraseId });
+      this.markDirty();
+    }
   }
 
   private handleAgentAcceptCard(
