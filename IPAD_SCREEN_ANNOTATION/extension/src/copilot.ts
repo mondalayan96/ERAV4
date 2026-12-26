@@ -20,6 +20,7 @@ import {
 } from './copilot-gemini';
 import { StudyPack } from './copilot-schema';
 import { CopilotPendingCapture, ViewUpdateEvent } from './ext-messages';
+import { CopilotAgentPanel } from './copilot-agent-panel';
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0) return Promise.resolve();
@@ -89,9 +90,12 @@ class CopilotController {
   private chipTarget: 'A' | 'B' = 'A';
 
   private tabAssistantBtn = el('tab-assistant');
+  private tabAgentBtn = el('tab-agent');
   private tabBenchmarkBtn = el('tab-benchmark');
   private viewAssistant = el('view-assistant');
+  private viewAgent = el('view-agent');
   private viewBenchmark = el('view-benchmark');
+  private agentPanel!: CopilotAgentPanel;
   private activeModelSelect = el<HTMLSelectElement>('active-model-select');
   private settingsCard = el('settings-card');
   private keyWarning = el('key-warning');
@@ -146,6 +150,15 @@ class CopilotController {
   private detailsTbody = el('details-tbody');
 
   constructor() {
+    this.agentPanel = new CopilotAgentPanel({
+      getApiKey: () => this.settings.apiKey.trim(),
+      getActiveModel: () => this.getSelectedModelId(),
+      getAttachedImageDataUrl: () => this.imageDataUrl,
+      openSettings: () => {
+        this.settingsCard.hidden = false;
+        this.apiKeyInput.focus();
+      },
+    });
     this.bindEvents();
     this.bindRuntimeMessages();
     void this.bootstrap();
@@ -845,15 +858,28 @@ class CopilotController {
   private bindEvents(): void {
     this.tabAssistantBtn.addEventListener('click', () => {
       this.tabAssistantBtn.classList.add('is-active');
+      this.tabAgentBtn.classList.remove('is-active');
       this.tabBenchmarkBtn.classList.remove('is-active');
       this.viewAssistant.hidden = false;
+      this.viewAgent.hidden = true;
+      this.viewBenchmark.hidden = true;
+    });
+
+    this.tabAgentBtn.addEventListener('click', () => {
+      this.tabAgentBtn.classList.add('is-active');
+      this.tabAssistantBtn.classList.remove('is-active');
+      this.tabBenchmarkBtn.classList.remove('is-active');
+      this.viewAssistant.hidden = true;
+      this.viewAgent.hidden = false;
       this.viewBenchmark.hidden = true;
     });
 
     this.tabBenchmarkBtn.addEventListener('click', () => {
       this.tabBenchmarkBtn.classList.add('is-active');
       this.tabAssistantBtn.classList.remove('is-active');
+      this.tabAgentBtn.classList.remove('is-active');
       this.viewAssistant.hidden = true;
+      this.viewAgent.hidden = true;
       this.viewBenchmark.hidden = false;
     });
 

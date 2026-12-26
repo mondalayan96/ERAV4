@@ -105,6 +105,8 @@ export type BackgroundRequest =
   | { target: 'background'; kind: 'open_mirror' }
   | { target: 'background'; kind: 'open_copilot'; capture?: CopilotPendingCapture }
   | { target: 'background'; kind: 'get_pending_copilot_capture' }
+  | { target: 'background'; kind: 'get_live_whiteboard_context' }
+  | { target: 'background'; kind: 'push_item_to_whiteboard'; item: BoardItem }
   | { target: 'background'; kind: 'capture_snapshot' }
   | { target: 'background'; kind: 'send_to_ipad'; msg: AnnotationMessage }
   | { target: 'background'; kind: 'get_sync_state' }
@@ -154,7 +156,8 @@ export type PortInMessage =
 export type ViewUpdateEvent =
   | { target: 'view'; kind: 'session_snapshot'; snapshot: SessionSnapshot }
   | { target: 'view'; kind: 'mirror_signal_in'; payload: MirrorSignalPayload }
-  | { target: 'view'; kind: 'copilot_capture_ready'; capture: CopilotPendingCapture };
+  | { target: 'view'; kind: 'copilot_capture_ready'; capture: CopilotPendingCapture }
+  | { target: 'view'; kind: 'whiteboard_add_item'; item: BoardItem };
 
 export interface SyncStatePayload {
   roomCode: string;

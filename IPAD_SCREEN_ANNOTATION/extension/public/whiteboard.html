@@ -25,15 +25,86 @@
         <button id="wb-delete-item" class="wb-btn danger" hidden title="Delete selected image/code card">Delete Item</button>
         <button id="wb-export-png" class="wb-btn">Export PNG</button>
         <button id="wb-export-pdf" class="wb-btn primary">Export PDF (All Pages)</button>
-        <button id="wb-open-copilot" class="wb-btn copilot" title="Send current whiteboard page to AI Study Copilot">✨ AI Copilot</button>
+        <button id="wb-ai-select" class="wb-btn" title="Drag a box over handwritten strokes to beautify, suggest formula/code, or explain with a diagram">✨ AI Select</button>
+        <button id="wb-toggle-agent" class="wb-btn agent" title="Toggle in-tab AI Agent drawer">🤖 Agent</button>
+        <button id="wb-open-copilot" class="wb-btn copilot" title="Send current whiteboard page to AI Study Copilot">Copilot Tab</button>
       </div>
     </header>
 
-    <main class="wb-stage" id="wb-stage">
-      <canvas id="wb-canvas"></canvas>
-      <div class="wb-paste-hint">Draw, clear, undo, switch themes &amp; pages from iPad • Press <strong>Cmd+V</strong> here to paste screenshots or code</div>
-      <input type="file" id="wb-file-input" accept="image/*" hidden />
-    </main>
+    <div class="wb-body">
+      <main class="wb-stage" id="wb-stage">
+        <canvas id="wb-canvas"></canvas>
+        <div id="ai-select-box" class="ai-select-box" hidden></div>
+        <div id="ai-select-bar" class="ai-select-bar" hidden>
+          <button type="button" class="wb-btn primary" id="ai-sel-beautify">✨ Beautify</button>
+          <button type="button" class="wb-btn" id="ai-sel-suggest">💡 Suggest</button>
+          <button type="button" class="wb-btn" id="ai-sel-diagram">📘 Explain + Diagram</button>
+          <button type="button" class="wb-btn" id="ai-sel-cancel">✕</button>
+        </div>
+        <div class="wb-paste-hint">Draw, clear, undo, switch themes &amp; pages from iPad • Press <strong>Cmd+V</strong> here to paste screenshots or code • Use <strong>✨ AI Select</strong> over handwriting</div>
+        <input type="file" id="wb-file-input" accept="image/*" hidden />
+      </main>
+
+      <aside class="agent-drawer" id="agent-drawer" hidden>
+        <div class="agent-head">
+          <div>
+            <h2>InkBridge Agent</h2>
+            <p id="agent-status">Ready</p>
+          </div>
+          <button class="wb-btn" id="agent-close-btn" title="Close Agent drawer">✕</button>
+        </div>
+
+        <div class="agent-scroll">
+          <div class="agent-crop-wrap" id="agent-crop-wrap" hidden>
+            <img id="agent-crop-img" alt="Selected handwriting crop" />
+            <button type="button" class="wb-btn" id="agent-clear-crop">Clear Selection</button>
+          </div>
+
+          <textarea
+            id="agent-prompt"
+            rows="3"
+            placeholder="Ask to compute math, explain a topic + diagram, suggest code/formula, or inspect the board..."
+          ></textarea>
+
+          <div class="agent-chips">
+            <button type="button" class="agent-chip" data-agent-chip="fib">Fib exp sum</button>
+            <button type="button" class="agent-chip" data-agent-chip="photo">Photosynthesis + Diagram</button>
+            <button type="button" class="agent-chip" data-agent-chip="bsearch">Binary Search Card</button>
+            <button type="button" class="agent-chip" data-agent-chip="code">Inspect Code Card</button>
+          </div>
+
+          <div class="agent-run-row">
+            <button type="button" class="wb-btn primary" id="agent-run-btn">Run Agent</button>
+            <button type="button" class="wb-btn danger" id="agent-stop-btn" hidden>Stop</button>
+            <select id="agent-model-select" class="agent-select" title="Gemini model"></select>
+          </div>
+
+          <div id="agent-suggestions" class="agent-suggestions" hidden></div>
+
+          <div id="agent-final" class="agent-final" hidden></div>
+
+          <div class="agent-trace-wrap">
+            <div class="agent-section-head">
+              <span>Reasoning &amp; Tool Trace</span>
+              <div class="agent-export-btns">
+                <button type="button" class="agent-mini-btn" id="agent-copy-md" disabled>Copy .md</button>
+                <button type="button" class="agent-mini-btn" id="agent-dl-md" disabled>.md</button>
+                <button type="button" class="agent-mini-btn" id="agent-dl-json" disabled>.json</button>
+              </div>
+            </div>
+            <div id="agent-trace" class="agent-trace"></div>
+          </div>
+
+          <details id="agent-settings-details" class="agent-settings">
+            <summary>Agent API Key (shared with Copilot)</summary>
+            <div class="agent-settings-body">
+              <input id="agent-api-key" type="password" placeholder="AIza..." autocomplete="off" />
+              <button type="button" class="wb-btn primary" id="agent-save-key-btn">Save Key</button>
+            </div>
+          </details>
+        </div>
+      </aside>
+    </div>
 
     <!-- Code Snippet Modal -->
     <div class="modal-backdrop" id="code-modal" hidden>

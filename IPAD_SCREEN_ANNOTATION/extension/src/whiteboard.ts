@@ -20,6 +20,9 @@ import {
 } from './ext-messages';
 import { ImageCache } from './image-cache';
 import { buildMultiPagePdfBlob, renderSinglePageDataUrl } from './pdf-export';
+import { SelectionCropPayload, WhiteboardAgentDrawer } from './agent-drawer';
+import { PendingCardSuggestion, WhiteboardContextSnapshot } from './agent-tools';
+import { ViewUpdateEvent } from './ext-messages';
 
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -97,6 +100,14 @@ class WhiteboardPage {
   private codeSubmitBtn = document.getElementById('code-insert') as HTMLButtonElement;
   private editingCodeItemId: string | null = null;
 
+  private aiSelectBtn = document.getElementById('wb-ai-select') as HTMLButtonElement;
+  private aiSelectBox = document.getElementById('ai-select-box')!;
+  private aiSelectBar = document.getElementById('ai-select-bar')!;
+  private aiSelectMode = false;
+  private aiDragStart: { x: number; y: number } | null = null;
+  private aiBoxPx: { x: number; y: number; w: number; h: number } | null = null;
+  private agentDrawer: WhiteboardAgentDrawer;
+
   constructor() {
     this.canvas = document.getElementById('wb-canvas') as HTMLCanvasElement;
     const ctx = this.canvas.getContext('2d');
@@ -112,6 +123,19 @@ class WhiteboardPage {
     this.bindUi();
     this.bindClipboardAndDrop();
     this.bindItemInteractions();
+    this.bindViewUpdates();
+    this.agentDrawer = new WhiteboardAgentDrawer({
+      getWhiteboardContext: () => this.buildWhiteboardContextSnapshot(),
+      acceptCard: (card, replaceBounds) => this.handleAgentAcceptCard(card, replaceBounds),
+      acceptDiagram: (dataUrl, width, height, _caption, preferredBounds) =>
+        this.handleAgentAcceptDiagram(dataUrl, width, height, preferredBounds),
+      onVisibilityChange: () => {
+        setTimeout(() => {
+          this.resize();
+          this.reportViewport();
+        }, 0);
+      },
+    });
     void this.initSession();
     this.scheduleRender();
   }
@@ -217,6 +241,27 @@ class WhiteboardPage {
 
     document.getElementById('wb-open-copilot')?.addEventListener('click', () => {
       void this.openCopilotWithCurrentPage();
+    });
+
+    document.getElementById('wb-toggle-agent')?.addEventListener('click', () => {
+      this.agentDrawer.toggle();
+    });
+
+    this.aiSelectBtn.addEventListener('click', () => {
+      this.setAiSelectMode(!this.aiSelectMode);
+    });
+
+    document.getElementById('ai-sel-beautify')?.addEventListener('click', () => {
+      this.triggerAiSelection('beautify');
+    });
+    document.getElementById('ai-sel-suggest')?.addEventListener('click', () => {
+      this.triggerAiSelection('suggest');
+    });
+    document.getElementById('ai-sel-diagram')?.addEventListener('click', () => {
+      this.triggerAiSelection('explain_diagram');
+    });
+    document.getElementById('ai-sel-cancel')?.addEventListener('click', () => {
+      this.setAiSelectMode(false);
     });
 
     document.getElementById('wb-add-image')?.addEventListener('click', () => {
@@ -371,8 +416,24 @@ class WhiteboardPage {
   private bindItemInteractions(): void {
     this.canvas.addEventListener('pointerdown', (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
-      const ny = (e.clientY - rect.top) / Math.max(1, rect.height);
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      if (this.aiSelectMode) {
+        this.aiDragStart = { x: px, y: py };
+        this.aiBoxPx = { x: px, y: py, w: 0, h: 0 };
+        this.aiSelectBar.hidden = true;
+        this.aiSelectBox.hidden = false;
+        this.aiSelectBox.style.left = `${px}px`;
+        this.aiSelectBox.style.top = `${py}px`;
+        this.aiSelectBox.style.width = '0px';
+        this.aiSelectBox.style.height = '0px';
+        this.canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      const nx = px / Math.max(1, rect.width);
+      const ny = py / Math.max(1, rect.height);
 
       if (this.selectedItemId) {
         const current = this.engine
@@ -417,6 +478,21 @@ class WhiteboardPage {
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
+      if (this.aiSelectMode && this.aiDragStart) {
+        const rect = this.canvas.getBoundingClientRect();
+        const px = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+        const py = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+        const x = Math.min(this.aiDragStart.x, px);
+        const y = Math.min(this.aiDragStart.y, py);
+        const w = Math.abs(px - this.aiDragStart.x);
+        const h = Math.abs(py - this.aiDragStart.y);
+        this.aiBoxPx = { x, y, w, h };
+        this.aiSelectBox.style.left = `${x}px`;
+        this.aiSelectBox.style.top = `${y}px`;
+        this.aiSelectBox.style.width = `${w}px`;
+        this.aiSelectBox.style.height = `${h}px`;
+        return;
+      }
       if (!this.dragMode || !this.selectedItemId) return;
       const rect = this.canvas.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
@@ -455,6 +531,21 @@ class WhiteboardPage {
     });
 
     const endDrag = () => {
+      if (this.aiSelectMode && this.aiDragStart) {
+        this.aiDragStart = null;
+        if (this.aiBoxPx && this.aiBoxPx.w >= 24 && this.aiBoxPx.h >= 24) {
+          this.aiSelectBar.hidden = false;
+          const topPx = Math.max(8, this.aiBoxPx.y - 46);
+          const leftPx = Math.max(8, Math.min(this.cssWidth - 360, this.aiBoxPx.x));
+          this.aiSelectBar.style.left = `${leftPx}px`;
+          this.aiSelectBar.style.top = `${topPx}px`;
+        } else {
+          this.aiSelectBox.hidden = true;
+          this.aiSelectBar.hidden = true;
+          this.aiBoxPx = null;
+        }
+        return;
+      }
       if (!this.dragMode || !this.selectedItemId) return;
       const item = this.engine.getActiveItems().find((it) => it.id === this.selectedItemId);
       if (item) {
@@ -691,6 +782,213 @@ class WhiteboardPage {
     if (animating) {
       this.scheduleRender();
     }
+  }
+
+  private bindViewUpdates(): void {
+    chrome.runtime.onMessage.addListener((message: ViewUpdateEvent) => {
+      if (!message || message.target !== 'view') return false;
+      if (message.kind === 'whiteboard_add_item') {
+        const exists = this.engine.getAllItemsSnapshot().some((it) => it.id === message.item.id);
+        if (!exists) {
+          this.engine.addItem(message.item);
+          this.selectedItemId = message.item.id;
+          this.updateSelectionUi();
+          this.markDirty();
+        }
+      }
+      return false;
+    });
+  }
+
+  private setAiSelectMode(enabled: boolean): void {
+    this.aiSelectMode = enabled;
+    this.aiSelectBtn.classList.toggle('is-active', enabled);
+    this.stage.classList.toggle('is-ai-selecting', enabled);
+    if (!enabled) {
+      this.aiDragStart = null;
+      this.aiBoxPx = null;
+      this.aiSelectBox.hidden = true;
+      this.aiSelectBar.hidden = true;
+    }
+  }
+
+  private captureSelectionCrop(): SelectionCropPayload | null {
+    if (!this.aiBoxPx || this.aiBoxPx.w < 24 || this.aiBoxPx.h < 24) return null;
+    const { x, y, w, h } = this.aiBoxPx;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pad = 12;
+    const sx = Math.max(0, x - pad);
+    const sy = Math.max(0, y - pad);
+    const sw = Math.min(this.cssWidth - sx, w + pad * 2);
+    const sh = Math.min(this.cssHeight - sy, h + pad * 2);
+
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(sw * dpr));
+    out.height = Math.max(1, Math.round(sh * dpr));
+    const octx = out.getContext('2d')!;
+    octx.drawImage(
+      this.canvas,
+      sx * (this.canvas.width / Math.max(1, this.cssWidth)),
+      sy * (this.canvas.height / Math.max(1, this.cssHeight)),
+      sw * (this.canvas.width / Math.max(1, this.cssWidth)),
+      sh * (this.canvas.height / Math.max(1, this.cssHeight)),
+      0,
+      0,
+      out.width,
+      out.height
+    );
+
+    const dataUrl = out.toDataURL('image/png');
+    return {
+      dataUrl,
+      bounds: {
+        x: x / Math.max(1, this.cssWidth),
+        y: y / Math.max(1, this.cssHeight),
+        width: w / Math.max(1, this.cssWidth),
+        height: h / Math.max(1, this.cssHeight),
+      },
+    };
+  }
+
+  private triggerAiSelection(mode: 'beautify' | 'suggest' | 'explain_diagram'): void {
+    const crop = this.captureSelectionCrop();
+    if (!crop) return;
+    this.setAiSelectMode(false);
+    this.agentDrawer.launchWithSelection(mode, crop);
+  }
+
+  private buildWhiteboardContextSnapshot(): WhiteboardContextSnapshot {
+    const activePage = this.engine
+      .getPages()
+      .find((p) => p.id === this.engine.getActivePageId());
+    const items = this.engine.getActiveItems();
+    return {
+      available: true,
+      pageId: this.engine.getActivePageId(),
+      pageTitle: activePage?.title ?? 'Page 1',
+      pageCount: this.engine.getPages().length,
+      strokeCount: this.engine.getAllStrokes().length,
+      imageCount: items.filter((it) => it.kind === 'image').length,
+      codeCards: items
+        .filter((it): it is BoardCodeItem => it.kind === 'code')
+        .map((it) => ({
+          id: it.id,
+          language: it.language,
+          code: it.code,
+        })),
+      tabTitle: document.title,
+      tabUrl: window.location.href,
+    };
+  }
+
+  private eraseStrokesInBounds(bounds: { x: number; y: number; width: number; height: number }): void {
+    const pageStrokes = this.engine.getAllStrokes();
+    const erasePts: Array<{ x: number; y: number }> = [];
+    for (const stroke of pageStrokes) {
+      if (stroke.style.tool === 'laser') continue;
+      const hitsBox = stroke.points.some(
+        (pt) =>
+          pt.x >= bounds.x &&
+          pt.x <= bounds.x + bounds.width &&
+          pt.y >= bounds.y &&
+          pt.y <= bounds.y + bounds.height
+      );
+      if (hitsBox && stroke.points.length > 0) {
+        erasePts.push({ x: stroke.points[0].x, y: stroke.points[0].y });
+      }
+    }
+    if (erasePts.length === 0) return;
+
+    const eraseId = makeId('ai_erase');
+    this.engine.applyEraseStep(eraseId, 'stroke', erasePts, 10);
+    this.engine.endErase(eraseId);
+    this.emitToIpad({
+      type: 'erase_step',
+      eraseId,
+      mode: 'stroke',
+      points: erasePts,
+      radiusRef: 10,
+    });
+    this.emitToIpad({ type: 'erase_end', eraseId });
+  }
+
+  private handleAgentAcceptCard(
+    card: PendingCardSuggestion,
+    replaceBounds: { x: number; y: number; width: number; height: number } | null
+  ): void {
+    if (replaceBounds) {
+      this.eraseStrokesInBounds(replaceBounds);
+    }
+    const { width, height } = this.computeCodeCardSize(card.content);
+    const { dx, dy } = this.nextCascadeOffset();
+    const x = replaceBounds
+      ? Math.max(0.02, Math.min(0.98 - width, replaceBounds.x))
+      : Math.max(0.03, Math.min(0.97 - width, (1 - width) / 2 + dx));
+    const y = replaceBounds
+      ? Math.max(0.02, Math.min(0.98 - height, replaceBounds.y))
+      : Math.max(0.03, Math.min(0.97 - height, (1 - height) / 2 + dy));
+
+    const item: BoardCodeItem = {
+      kind: 'code',
+      id: makeId('code'),
+      pageId: this.engine.getActivePageId(),
+      x,
+      y,
+      width,
+      height,
+      code: card.content,
+      language: card.language,
+      theme: card.theme,
+      fontSizeRef: 16,
+      createdAt: Date.now(),
+    };
+    this.engine.addItem(item);
+    this.selectedItemId = item.id;
+    this.updateSelectionUi();
+    this.markDirty();
+    this.emitToIpad({ type: 'item_add', item });
+  }
+
+  private handleAgentAcceptDiagram(
+    dataUrl: string,
+    width: number,
+    height: number,
+    preferredBounds: { x: number; y: number; width: number; height: number } | null
+  ): void {
+    const frameAspect = this.cssWidth / Math.max(1, this.cssHeight);
+    const imgAspect = width / Math.max(1, height);
+    let normW = 0.44;
+    let normH = (normW * frameAspect) / imgAspect;
+    if (normH > 0.62) {
+      normH = 0.62;
+      normW = (normH * imgAspect) / frameAspect;
+    }
+    const { dx, dy } = this.nextCascadeOffset();
+    const x = preferredBounds
+      ? Math.max(0.02, Math.min(0.98 - normW, preferredBounds.x + preferredBounds.width + 0.02))
+      : Math.max(0.03, Math.min(0.97 - normW, (1 - normW) / 2 + dx));
+    const y = preferredBounds
+      ? Math.max(0.02, Math.min(0.98 - normH, preferredBounds.y))
+      : Math.max(0.03, Math.min(0.97 - normH, (1 - normH) / 2 + dy));
+
+    const item: BoardImageItem = {
+      kind: 'image',
+      id: makeId('img'),
+      pageId: this.engine.getActivePageId(),
+      x,
+      y,
+      width: normW,
+      height: normH,
+      dataUrl,
+      naturalWidth: width,
+      naturalHeight: height,
+      createdAt: Date.now(),
+    };
+    this.engine.addItem(item);
+    this.selectedItemId = item.id;
+    this.updateSelectionUi();
+    this.markDirty();
+    this.emitToIpad({ type: 'item_add', item });
   }
 
   private async openCopilotWithCurrentPage(): Promise<void> {

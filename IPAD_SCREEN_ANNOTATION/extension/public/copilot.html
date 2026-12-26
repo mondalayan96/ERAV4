@@ -21,6 +21,9 @@
           <button class="tab-btn is-active" id="tab-assistant" role="tab" aria-selected="true">
             Assistant
           </button>
+          <button class="tab-btn" id="tab-agent" role="tab" aria-selected="false">
+            AI Improve (Agent)
+          </button>
           <button class="tab-btn" id="tab-benchmark" role="tab" aria-selected="false">
             Benchmark (8 Tasks)
           </button>
@@ -163,6 +166,65 @@
           </div>
 
           <pre id="output-raw" class="raw-stream-view" hidden></pre>
+        </section>
+      </main>
+
+      <!-- AI IMPROVE (AGENT) VIEW -->
+      <main id="view-agent" class="workspace" hidden>
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>AI Improve — Teaching &amp; Study Material Agent</h2>
+              <p class="subtext">
+                Collects live Whiteboard data (and any attached snapshot), checks math, fetches Wikipedia facts + Wikimedia diagrams, and stages cards you can push back to the Whiteboard.
+              </p>
+            </div>
+          </div>
+
+          <label class="field">
+            <span>Goal / Prompt</span>
+            <textarea
+              id="copilot-agent-prompt"
+              rows="5"
+              placeholder="Click AI Improve Live Whiteboard below, or ask e.g. 'Explain photosynthesis with a real diagram' or 'Sum of exp of first 6 Fibonacci numbers'..."
+            ></textarea>
+          </label>
+
+          <div class="agent-chip-row">
+            <button type="button" class="model-chip" data-cp-chip="improve">Full AI Improve</button>
+            <button type="button" class="model-chip" data-cp-chip="fib">Fib exp sum</button>
+            <button type="button" class="model-chip" data-cp-chip="photo">Photosynthesis + Diagram</button>
+            <button type="button" class="model-chip" data-cp-chip="bsearch">Binary Search Card</button>
+          </div>
+
+          <div class="run-bar">
+            <button class="btn btn-primary" id="btn-cp-ai-improve">✨ AI Improve Live Whiteboard</button>
+            <button class="btn" id="btn-cp-agent-run">Run Prompt</button>
+            <button class="btn btn-danger" id="btn-cp-agent-stop" hidden>Stop</button>
+          </div>
+
+          <p class="muted-note" id="cp-agent-status" style="margin-top: 8px;">Ready.</p>
+
+          <div id="cp-agent-suggestions" class="cp-agent-suggestions" hidden></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Reasoning Trace &amp; Study Material Output</h2>
+            <div class="panel-actions">
+              <button class="btn btn-sm" id="btn-cp-copy-answer" disabled>Copy Answer</button>
+              <button class="btn btn-sm" id="btn-cp-copy-log" disabled>Copy .md Log</button>
+              <button class="btn btn-sm" id="btn-cp-dl-log" disabled>Download .md</button>
+              <button class="btn btn-sm" id="btn-cp-dl-json" disabled>Download .json</button>
+            </div>
+          </div>
+
+          <div id="cp-agent-final" class="cp-agent-final" hidden></div>
+          <div id="cp-agent-trace" class="cp-agent-trace">
+            <div class="empty-state">
+              Click <strong>✨ AI Improve Live Whiteboard</strong> to run the multi-step tool-calling agent (live board context, handwriting vision, exact math, Wikipedia, Wikimedia diagrams, and card proposals).
+            </div>
+          </div>
         </section>
       </main>
 

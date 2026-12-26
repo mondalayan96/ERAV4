@@ -427,6 +427,49 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         break;
       }
 
+      case 'get_live_whiteboard_context': {
+        await ensureSession(false);
+        const state =
+          (await sendToOffscreen<SyncStatePayload>({
+            target: 'offscreen',
+            kind: 'offscreen_get_state',
+          })) ?? latestState;
+        latestState = state;
+        const activePage = state.pages.find((p) => p.id === state.activePageId);
+        const pageItems = state.items.filter((it) => it.pageId === state.activePageId);
+        const pageStrokes = state.strokes.filter((s) => s.pageId === state.activePageId);
+        const wbUrl = chrome.runtime.getURL('whiteboard.html');
+        const wbTabs = await chrome.tabs.query({ url: wbUrl });
+        sendResponse({
+          available: wbTabs.length > 0 || state.strokes.length > 0 || state.items.length > 0,
+          pageId: state.activePageId,
+          pageTitle: activePage?.title ?? 'Page 1',
+          pageCount: state.pages.length,
+          strokeCount: pageStrokes.length,
+          imageCount: pageItems.filter((it) => it.kind === 'image').length,
+          codeCards: pageItems
+            .filter((it) => it.kind === 'code')
+            .map((it) => ({
+              id: it.id,
+              language: it.kind === 'code' ? it.language : 'text',
+              code: it.kind === 'code' ? it.code : '',
+            })),
+        });
+        break;
+      }
+
+      case 'push_item_to_whiteboard': {
+        await ensureSession(false);
+        await sendToOffscreen({
+          target: 'offscreen',
+          kind: 'offscreen_send',
+          msg: { type: 'item_add', item: req.item },
+        });
+        broadcastToViews({ target: 'view', kind: 'whiteboard_add_item', item: req.item });
+        sendResponse({ ok: true });
+        break;
+      }
+
       case 'capture_snapshot': {
         try {
           const tab = await getActiveTab();

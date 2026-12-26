@@ -145,8 +145,14 @@ npm run dev:ipad
 │       ├── copilot-schema.ts # Strict StudyPack JSON Schema & runtime validator
 │       ├── copilot-gemini.ts # Free-tier Gemini SSE streaming client + single auto-retry
 │       ├── copilot-benchmarks.ts # 8-task baseline evaluation suite & Markdown table exporter
+│       ├── copilot-agent-panel.ts # Copilot "AI Improve (Agent)" tab UI & Whiteboard bridge
+│       ├── agent-drawer.ts   # In-tab Whiteboard collapsible Agent drawer & AI Select suggestions
+│       ├── agent-loop.ts     # Multi-turn Gemini function-calling loop + Markdown/JSON log export
+│       ├── agent-tools.ts    # 6 custom tools (board context, math, Wikipedia, Wikimedia diagram, vision, card)
+│       ├── agent-math.ts     # Safe deterministic math parser (fib_exp_sum, trig, logs, etc., no eval)
 │       └── popup.ts          # QR code pairing, 6-char room code, LAN auto-detect, quick controls
-├── homework/             # Session 2 homework report, captured outputs & raw benchmark JSON exports
+├── homework/             # Session 2 & Session 3 reports, captured outputs & raw exports
+│   ├── SESSION3_AGENT_README.md
 │   ├── SESSION2_REPORT.md
 │   ├── RUN2_CAPTURED_OUTPUTS.md
 │   ├── benchmark-results-run2-with-outputs-2026-12-18.json
@@ -186,3 +192,13 @@ Click **✨ AI Study Copilot** inside the InkBridge extension popup — or **✨
 *(Run 1 baseline: `gemini-3-flash-preview` 8/8, 5093 ms TTFT / 6098 ms avg; `gemini-3.1-flash-lite` 8/8, 590 ms TTFT / 1486 ms avg — full comparison in [`homework/SESSION2_REPORT.md`](./homework/SESSION2_REPORT.md).)*
 
 > **Security Note:** Your Google AI Studio API key is stored locally in `chrome.storage.local` only and is never hardcoded or committed to GitHub. Free-tier API requests may be used by Google to improve models, so avoid sending sensitive data.
+
+---
+
+## InkBridge Teaching Agent (Session 3 — In-Tab Whiteboard Drawer & Copilot AI Improve)
+
+Use the agent directly **inside the Whiteboard tab** (zero tab switching) or via **Copilot → AI Improve (Agent)**:
+- **`✨ AI Select` (Whiteboard top bar):** Drag a box over handwritten strokes → click **`Beautify`** (Keep Both default + optional Replace Strokes), **`Suggest`** (formula/code card), or **`Explain + Diagram`** (verified Wikipedia summary + real auto-cropped Wikimedia Commons diagram).
+- **`🤖 Agent` (Whiteboard top bar):** Collapsible right-side drawer with live multi-turn reasoning & tool trace, pending suggestion cards (human-in-the-loop **Accept / Dismiss**, synced live to iPad), preset demo chips, and **Copy / Download `.md` & `.json` Agent Logs**.
+- **6 Custom Tools:** `get_whiteboard_context`, `evaluate_math`, `fetch_wikipedia_summary`, `search_web_diagram`, `recognize_handwriting`, and `propose_whiteboard_card`.
+- See [`homework/SESSION3_AGENT_README.md`](./homework/SESSION3_AGENT_README.md) for full tool schemas, example prompts, and submission log instructions.
