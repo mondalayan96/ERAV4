@@ -349,6 +349,39 @@ export async function runInkBridgeAgent(options: AgentLoopOptions): Promise<Agen
         parts: responseParts,
       });
 
+      // Stop immediately (no wasted extra wrap-up LLM call!) once all tool calls in this turn
+      // succeeded and at least one final suggestion/card/worked-example tool completed.
+      const TERMINAL_STAGE_TOOLS = new Set([
+        'propose_whiteboard_card',
+        'propose_worked_example',
+      ]);
+      const allSucceeded = responseParts.every(
+        (p) => p.functionResponse?.response?.ok !== false
+      );
+      const stagedFinalOutput = responseParts.some(
+        (p) => p.functionResponse && TERMINAL_STAGE_TOOLS.has(p.functionResponse.name)
+      );
+      if (allSucceeded && stagedFinalOutput) {
+        const parts: string[] = [];
+        if (pendingCards.length > 0) {
+          parts.push(
+            `Staged ${pendingCards.length} card(s): ${pendingCards.map((c) => `"${c.title}"`).join(', ')}.`
+          );
+        }
+        if (pendingExamples.length > 0) {
+          parts.push(
+            `Rendered ${pendingExamples.length} worked example(s): ${pendingExamples.map((e) => `"${e.title}"`).join(', ')}.`
+          );
+        }
+        if (pendingDiagrams.length > 0) {
+          parts.push(
+            `Staged ${pendingDiagrams.length} diagram(s): ${pendingDiagrams.map((d) => `"${d.title}"`).join(', ')}.`
+          );
+        }
+        finalAnswer = `${visibleText ? `${visibleText}\n\n` : ''}Done — stopped immediately after tool completion (no extra LLM call).\n${parts.join('\n')}\nClick Accept on any staged suggestion above to place it on the Whiteboard.`;
+        break;
+      }
+
       if (turn === maxSteps && !finalAnswer) {
         finalAnswer = `Reached max agent steps (${maxSteps}). Review the staged suggestions and tool trace above.`;
       }
